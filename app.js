@@ -114,16 +114,19 @@ function calc(){
   return {T,P,D,g,ar,uso,caixa,conv,disp,falta,meses,pm,pp,usdTot};
 }
 
+const anel = pc => `<svg viewBox="0 0 80 80" class="anel" role="img" aria-label="${pc}% pago"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--borda)" stroke-width="9"/><circle cx="40" cy="40" r="34" fill="none" stroke="var(--verde)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(2*Math.PI*34*pc/100).toFixed(1)} 999" transform="rotate(-90 40 40)"/><text x="40" y="46" text-anchor="middle" font-size="18" font-weight="800" fill="var(--texto)">${pc}%</text></svg>`;
+const barra = (a,b) => `<div class="trilho"><i style="width:${b ? Math.min(100, Math.max(0, Math.round(a/b*100))) : 0}%"></i></div>`;
+
 function resumo(){
   const c=calc(), g=c.g, pc=c.T?Math.round(c.P/c.T*100):0;
-  const mm = v => c.meses ? R(v) : "—";
+  const mm = v => c.meses ? R(v) : "—", dd = viagem ? contagem(viagem.saida) : 0;
   $("resumo").innerHTML =
-   `<div class="cards">
+   `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "dias para a saída" : dd === 1 ? "dia para a saída" : "Boa viagem!"}</span></div>${anel(pc)}</div>
+    <div class="cards">
       <div class="card"><small>Total estimado</small><b>${R(c.T)}</b></div>
-      <div class="card"><small>Já pago</small><b>${R(c.P)}</b></div>
-      <div class="card"><small>Pendente</small><b>${R(c.D)}</b></div>
+      <div class="card k-ok"><small>Já pago</small><b>${R(c.P)}</b></div>
+      <div class="card k-pend"><small>Pendente</small><b>${R(c.D)}</b></div>
     </div>
-    <div class="card"><div class="topo"><h2>Pagamentos concluídos</h2><b>${pc}%</b></div><div class="trilho"><i style="width:${pc}%"></i></div></div>
     <div class="card"><h2>Saldo disponível em caixa</h2>
       <div class="cfg">
         <label>Cotação do dólar hoje (R$)<input type="number" step="any" inputmode="decimal" data-cfg="cotacao" value="${g.cotacao}"></label>
@@ -146,10 +149,7 @@ function resumo(){
         <tr><td>Por pessoa, por mês</td><td><b>${mm(c.pp)}</b></td></tr>
         <tr><td>Por pessoa, até o fim</td><td>${R(g.pessoas?c.falta/g.pessoas:0)}</td></tr>
       </table></div>
-    <div class="card"><h2>Por categoria</h2><div style="overflow-x:auto"><table>
-      <tr><th>Categoria</th><th>Total</th><th>Pago</th><th>Pendente</th></tr>
-      ${estado.categorias.map(k => `<tr><td>${esc(k.nome)}</td><td>${R(soma(k))}</td><td>${R(soma(k,true))}</td><td>${R(soma(k,false))}</td></tr>`).join("")}
-    </table></div></div>`;
+    <div class="card"><h2>Por categoria</h2>${estado.categorias.map(k => { const t = soma(k), p = soma(k,true); return `<div style="margin-top:14px"><div class="topo"><span>${esc(k.nome)}</span><b>${R(t)}</b></div>${barra(p,t)}<small class="vazio">Pago ${R(p)} · Pendente ${R(t-p)}</small></div>`; }).join("")}</div>`;
 }
 
 function aportes(){
@@ -405,7 +405,7 @@ $("dp_form").addEventListener("input", e => {
 
 // ---- Roteiro ----
 const RES = {pend:"Falta reservar", passe:"Reservar no passe", ok:"Reservado"};
-let rfiltro = "", rfp = "", rpAberto = false;
+let rfiltro = "", rfp = "", rpAberto = false, rdiaSel = "";
 const DSEM = ["DOM","SEG","TER","QUA","QUI","SEX","SÁB"];
 const lk = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" target="_blank" rel="noopener">link</a>`);
 const chaveHora = i => { const m = /(\d{1,2}):(\d{2})/.exec(i.hora || ""); return m ? m[1].padStart(2,"0") + ":" + m[2] : "99:99"; };
@@ -425,6 +425,26 @@ function roteiro(){
   if (rfp && !r.passes.some(p => p.id === rfp)) rfp = "";
   const filt = rfiltro || rfp, pfs = pe ? [pe] : r.passes, passeF = r.passes.find(p => p.id === rfp);
   const okF = i => (!rfiltro || i.res === rfiltro) && (!passeF || inc(i, passeF));
+  const hj = new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+  const todosDias = !!filt || rdiaSel === "todos";
+  const sel = dias.find(d => d.id === rdiaSel) || dias.find(d => d.data >= hj) || dias[dias.length-1];
+  const mostrar = todosDias ? dias.filter(d => !filt || d.itens.some(okF)) : (sel ? [sel] : []);
+  const curto = d => { const t = rotuloDia(d); return t.charAt(0) + t.slice(1,3).toLowerCase() + " " + t.slice(4,6); };
+  const blocoDia = d => {
+    const ord = [...d.itens].filter(okF).sort((a,b) => chaveHora(a).localeCompare(chaveHora(b)));
+    const nPass = pe ? d.itens.filter(i => inc(i,pe)).length : 0, aParte = soma(pe ? d.itens.filter(i => !inc(i,pe)) : d.itens);
+    return `<section class="dia">
+      <div class="topo"><h2>${rotuloDia(d)}${d.titulo ? " – " + esc(d.titulo) : ""}</h2><button class="st" data-rdia="${d.id}" aria-label="Editar dia">✎</button></div>
+      <div class="resdia"><span class="pill">📍 ${d.itens.length} ${d.itens.length === 1 ? "parada" : "paradas"}</span>${pe ? `<span class="pill">🎟 ${nPass} no passe</span>` : ""}<span class="pill">💷 ${L(aParte)}${pe ? " à parte" : ""}</span></div>
+      ${ord.length ? ord.map((i,k) => `<div class="par"><div class="trilha"><div class="pin ${i.res ? "r-" + i.res : "r-0"}">${k+1}</div>${k < ord.length-1 ? `<div class="linha"></div>` : ""}</div>
+        <div class="pcard"><div>
+          <button class="nome" data-ritem="${d.id}|${i.id}"><span class="hora">${esc(i.hora||"")}</span>${esc(i.nome)}</button>
+          <div class="chips">${i.res ? `<span class="chip rs-${i.res}">${RES[i.res]}</span>` : ""}${chipsDe(i).map(p => `<button class="chip ${inc(i,p) ? "ok" : ""}" data-pc="${d.id}|${i.id}|${p.id}">${esc(p.nome)} ${inc(i,p) ? "☑" : "☐"}</button>`).join("")}</div>
+          ${i.duracao || i.obs ? `<small class="vazio" style="display:block;margin-top:4px">${esc(i.duracao||"")}${i.duracao && i.obs ? " · " : ""}${lk(i.obs||"")}</small>` : ""}</div>
+          <span class="preco">${+i.preco <= 0 ? "Gratuito" : pe && inc(i,pe) ? "no passe" : L(tot(i))}</span></div></div>`).join("") : `<p class="vazio">Nenhuma parada neste dia.</p>`}
+      <button class="st" data-radd="${d.id}">+ Item</button>
+    </section>`;
+  };
   const mm = (r.mapa || "").match(/google\.[a-z.]+\/maps\/d\/.*[?&]mid=([^&]+)/);
   const mapa = !r.mapa ? `<p class="vazio">Nenhum mapa vinculado.</p>`
     : mm ? `<iframe class="mapa" loading="lazy" allowfullscreen src="https://www.google.com/maps/d/embed?mid=${encodeURIComponent(mm[1])}"></iframe>`
@@ -434,15 +454,8 @@ function roteiro(){
       <div class="chips" style="margin-top:8px">${Object.keys(RES).map(k => `<button class="chip rs-${k} ${rfiltro === k ? "sel" : ""}" data-rf="${k}">${RES[k]}: ${cont(k)}</button>`).join("")}${pfs.map(p => `<button class="chip rs-pass ${rfp === p.id ? "sel" : ""}" data-rfp="${p.id}">No ${esc(p.nome)}: ${its.filter(i => inc(i,p)).length}</button>`).join("")}</div>
       <p class="vazio" style="margin:8px 0 0">Toque para filtrar. Você pode combinar um status de reserva com um passe.</p></div>
     <div class="card"><div class="topo"><h2>Mapa</h2><button class="st" data-rmapa="1">${r.mapa ? "Trocar link" : "Vincular mapa"}</button></div>${mapa}</div>
-    ${dias.filter(d => !filt || d.itens.some(okF)).map(d => `<section class="card">
-      <div class="topo"><h2>${rotuloDia(d)}${d.titulo ? " – " + esc(d.titulo) : ""}</h2><button class="st" data-rdia="${d.id}" aria-label="Editar dia">✎</button></div>
-      ${[...d.itens].filter(okF).sort((a,b) => chaveHora(a).localeCompare(chaveHora(b))).map(i => `<div class="item ${i.res ? "r-" + i.res : ""}">
-        <div><button class="nome" data-ritem="${d.id}|${i.id}"><span class="hora">${esc(i.hora||"")}</span>${esc(i.nome)}</button>${i.res ? ` <span class="chip rs-${i.res}">${RES[i.res]}</span>` : ""}
-          <small class="vazio" style="display:block">${esc(i.duracao||"")}${i.duracao && i.obs ? " · " : ""}${lk(i.obs||"")}</small>
-          ${chipsDe(i).length ? `<div class="chips">${chipsDe(i).map(p => `<button class="chip ${inc(i,p) ? "ok" : ""}" data-pc="${d.id}|${i.id}|${p.id}">${esc(p.nome)} ${inc(i,p) ? "☑" : "☐"}</button>`).join("")}</div>` : ""}</div>
-        <span>${+i.preco <= 0 ? "Gratuito" : pe && inc(i,pe) ? `<small class="vazio">no passe</small>` : L(tot(i))}</span></div>`).join("")}
-      <div class="topo" style="margin-top:8px"><button class="st" data-radd="${d.id}">+ Item</button>${filt ? "" : `<span>${pe ? "À parte" : "Subtotal"}: <b>${L(soma(pe ? d.itens.filter(i => !inc(i,pe)) : d.itens))}</b></span>`}</div>
-    </section>`).join("")}
+    <div class="dias">${dias.map(d => `<button class="chip ${!todosDias && sel && d.id === sel.id ? "on" : ""}" data-rds="${d.id}">${curto(d)}</button>`).join("")}<button class="chip ${todosDias ? "on" : ""}" data-rds="todos">Todos</button></div>
+    ${mostrar.map(blocoDia).join("")}
     <button class="add" data-rnd="1" style="margin-bottom:12px">+ Adicionar dia</button>
     <div class="card"><h2>Ingressos e passes</h2>
       ${pe ? `<table>
@@ -528,7 +541,7 @@ function editarPasse(id){
 function gastos(){
   $("gastos").innerHTML = estado.categorias.map(c =>
    `<section class="card">
-      <div class="topo"><h2>${esc(c.nome)}</h2><span>${R(soma(c))}</span></div>
+      <div class="topo"><h2>${esc(c.nome)}</h2><b>${R(soma(c))}</b></div>${barra(soma(c,true), soma(c))}<small class="vazio" style="display:block;margin-top:4px">Pago ${R(soma(c,true))} · Pendente ${R(soma(c,false))}</small>
       ${c.itens.length ? c.itens.map(i =>
         `<div class="item">
           <button class="nome" data-ed="${c.id}|${i.id}">${esc(i.nome)}<small>${esc(i.obs)}</small></button>
@@ -543,7 +556,8 @@ function tudo(){ salvar(); resumo(); gastos(); roteiro(); aportes(); dolar(); de
 
 function abas(a){
   ["resumo","gastos","roteiro","aportes","cambio","despesas","dados"].forEach(x => { $(x).hidden = x!==a; });
-  document.querySelectorAll("#abas button").forEach(b => b.classList.toggle("on", b.dataset.aba===a));
+  document.querySelectorAll("#abas button, #mais button").forEach(b => b.classList.toggle("on", b.dataset.aba===a || (!!b.dataset.mais && ["aportes","cambio","dados"].includes(a))));
+  $("mais").hidden = true; window.scrollTo(0, 0);
 }
 
 function abrir(cid, iid){
@@ -584,6 +598,8 @@ document.addEventListener("click", e => {
   else if (d.radd) abrirItem(d.radd);
   else if (d.rpa) novoPasse();
   else if (d.rpe) editarPasse(d.rpe);
+  else if (d.rds) { rdiaSel = d.rds; if (d.rds !== "todos") { rfiltro = ""; rfp = ""; } roteiro(); }
+  else if (d.mais) $("mais").hidden = !$("mais").hidden;
   else if (d.rpx !== undefined) { estado.roteiro.passeEscolhido = estado.roteiro.passeEscolhido === d.rpx ? "" : d.rpx; tudo(); }
   else if (d.rptroca) { rpAberto = true; roteiro(); }
   else if (d.rf !== undefined) { if (d.rf === "") { rfiltro = ""; rfp = ""; } else rfiltro = d.rf === rfiltro ? "" : d.rf; roteiro(); }

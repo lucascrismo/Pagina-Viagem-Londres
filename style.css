@@ -73,3 +73,36 @@ summary{cursor:pointer;margin-top:10px}
 :root{--rpas:#7b3fb8}
 @media(prefers-color-scheme:dark){:root{--rpas:#c39bff}}
 .chip.rs-pass{border-color:var(--rpas);color:var(--rpas)}
+
+/* ---- Visual novo ---- */
+.w{padding-bottom:100px}
+.card{border-radius:16px;box-shadow:0 1px 2px rgba(20,33,61,.06)}
+.trilho{height:10px}
+#abas{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:760px;margin:0;gap:0;overflow:visible;background:var(--cartao);border:1px solid var(--borda);border-bottom:0;border-radius:16px 16px 0 0;z-index:20;padding-bottom:env(safe-area-inset-bottom)}
+#abas button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;font-size:.7rem;font-weight:600;border-bottom:0}
+#abas button span{font-size:1.3rem;line-height:1}
+#abas button.on{color:var(--azul);border:0}
+.mais{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(70px + env(safe-area-inset-bottom));width:min(92vw,320px);background:var(--cartao);border:1px solid var(--borda);border-radius:14px;padding:6px;z-index:21;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.mais button{background:none;border:0;text-align:left;padding:12px;border-radius:10px;font:inherit;color:var(--texto);cursor:pointer}
+.mais button.on{background:color-mix(in srgb,var(--azul) 12%,transparent);color:var(--azul)}
+.hero{display:flex;justify-content:space-between;align-items:center;gap:16px;background:var(--azul);color:#fff;border-radius:18px;padding:20px;margin-bottom:12px}
+.hero b{display:block;font-size:3.2rem;line-height:1;margin:6px 0}
+.anel{width:96px;height:96px;flex:none}
+.hero .anel circle:first-child{stroke:rgba(255,255,255,.28)}
+.hero .anel circle:nth-child(2){stroke:#fff}
+.hero .anel text{fill:#fff}
+.k-ok{background:color-mix(in srgb,var(--verde) 13%,var(--cartao))}
+.k-pend{background:color-mix(in srgb,var(--rpend) 15%,var(--cartao))}
+.dias{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px}
+.dias .chip{flex:none;font:inherit;font-size:.85rem;padding:6px 14px;background:var(--cartao);color:var(--suave);cursor:pointer}
+.dias .chip.on{background:var(--texto);color:var(--cartao);border-color:var(--texto)}
+.dia{margin-bottom:14px}
+.resdia{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 16px}
+.resdia .pill{font-size:.8rem;border:1px solid var(--borda);border-radius:999px;padding:3px 10px;background:var(--cartao)}
+.par{display:flex;gap:12px}
+.trilha{display:flex;flex-direction:column;align-items:center}
+.pin{width:30px;height:30px;border-radius:50%;background:var(--rc,var(--suave));color:var(--cartao);font-weight:700;font-size:.85rem;display:flex;align-items:center;justify-content:center;flex:none}
+.pin.r-0{--rc:var(--suave)}
+.linha{flex:1;width:3px;background:var(--borda);border-radius:2px;margin:4px 0}
+.pcard{flex:1;min-width:0;display:grid;grid-template-columns:1fr auto;gap:8px;background:var(--cartao);border:1px solid var(--borda);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.pcard .preco{font-size:.85rem;color:var(--suave);white-space:nowrap}
