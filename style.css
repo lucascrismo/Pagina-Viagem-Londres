@@ -106,3 +106,6 @@ summary{cursor:pointer;margin-top:10px}
 .linha{flex:1;width:3px;background:var(--borda);border-radius:2px;margin:4px 0}
 .pcard{flex:1;min-width:0;display:grid;grid-template-columns:1fr auto;gap:8px;background:var(--cartao);border:1px solid var(--borda);border-radius:14px;padding:10px 12px;margin-bottom:10px}
 .pcard .preco{font-size:.85rem;color:var(--suave);white-space:nowrap}
+.cart{border:1px solid var(--borda);border-radius:12px;padding:10px;margin-top:10px}
+.cart .st{margin-top:8px}
+details.card>summary{margin-top:0;font-size:1rem}

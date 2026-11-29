@@ -53,9 +53,11 @@ function periodo(k, val){
   g[k] = val; ajustarAportes(); tudo();
 }
 
+const nomeW = id => (estado.carteiras.find(w => w.id === id) || {}).nome || "—";
+const saldoW = (w, comDesp) => (+w.usd||0) + estado.conversoes.filter(v => !v.base && v.carteira === w.id).reduce((x,v) => x+v.usd, 0) - (comDesp ? estado.despesas.filter(d => d.carteira === w.id).reduce((x,d) => x+d.usd, 0) : 0);
 const totA = a => a.v.reduce((x,y) => x+(+y||0), 0);
 function norm(){
-  const g = estado.config = Object.assign({pessoas:2, cotacao:0, usd:0, ajuste:0}, estado.config || {});
+  const g = estado.config = Object.assign({pessoas:2, cotacao:0, ajuste:0}, estado.config || {});
   delete g.caixa; delete g.meses;
   if (!Array.isArray(estado.conversoes)) estado.conversoes = [];
   if (!Array.isArray(estado.despesas)) estado.despesas = [];
@@ -73,6 +75,11 @@ function norm(){
   delete g.nome1; delete g.nome2;
   for (let i = 0; i < g.pessoas; i++) if (!g.nomes[i]) g.nomes[i] = "Pessoa " + (i+1);
   g.nomes.length = g.pessoas;
+  if (!Array.isArray(estado.carteiras)) estado.carteiras = [];
+  if (g.usd !== undefined) { if (!estado.carteiras.length) estado.carteiras.push({id:"w1", nome:g.nomes[0] || "Carteira 1", usd:+g.usd || 0}); delete g.usd; }
+  if (!estado.carteiras.length) estado.carteiras.push({id:"w1", nome:"Carteira 1", usd:0});
+  const w0 = estado.carteiras[0].id;
+  [...estado.conversoes, ...estado.despesas].forEach(x => { if (!estado.carteiras.some(w => w.id === x.carteira)) x.carteira = w0; });
   estado.aportes.forEach(a => {
     if (!ehMes(a.mes)) { const iso = isoDeRotulo(a.mes); if (iso) { if (/^Até/i.test(a.mes)) a.rotulo = a.mes; a.mes = iso; } }
     delete a.futuro;
@@ -105,7 +112,7 @@ function calc(){
   const T=todos(), P=todos(true), D=T-P, g=estado.config;
   const ar = estado.aportes.reduce((x,a) => x+totA(a), 0);
   const nv = estado.conversoes.filter(v => !v.base);
-  const usdTot = g.usd + nv.reduce((x,v) => x+v.usd, 0);
+  const usdTot = estado.carteiras.reduce((x,w) => x + (+w.usd||0), 0) + nv.reduce((x,v) => x+v.usd, 0);
   const deb = nv.filter(v => v.caixa).reduce((x,v) => x+v.usd*v.cotacao, 0);
   const uso=P+g.ajuste+deb, caixa=ar-uso, conv=usdTot*g.cotacao, disp=caixa+conv;
   const falta=Math.max(D-disp,0);
@@ -194,16 +201,18 @@ function grafico(cv){
 
 function dolar(){
   const g=estado.config, cv=estado.conversoes, c=calc();
+  const optsW = estado.carteiras.map(w => `<option value="${w.id}">${esc(w.nome)}</option>`).join("");
   const totU = cv.reduce((x,v) => x+v.usd, 0), totR = cv.reduce((x,v) => x+v.usd*v.cotacao, 0), med = totU ? totR/totU : 0;
   const hoje = new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
   $("dolar").innerHTML =
-   `<div class="card"><h2>Saldo em dólar</h2>
-      <div class="cfg"><label>Saldo base (US$)<input type="number" step="any" inputmode="decimal" data-cfg="usd" value="${g.usd}"></label></div>
-      <table>
-        <tr><td>Saldo base</td><td>${U(g.usd)}</td></tr>
-        <tr><td>(+) Compras novas</td><td>${U(c.usdTot-g.usd)}</td></tr>
-        <tr><td>Saldo atual</td><td><b>${U(c.usdTot)}</b></td></tr>
-      </table>
+   `<div class="card"><h2>Carteiras em dólar</h2>
+      ${estado.carteiras.map(w => `<div class="cart"><div class="cfg">
+        <label>Carteira<input data-cw="${w.id}|nome" value="${esc(w.nome)}"></label>
+        <label>Saldo base (US$)<input type="number" step="any" inputmode="decimal" data-cw="${w.id}|usd" value="${w.usd}"></label>
+        <label>Saldo com compras<input value="${U(saldoW(w))}" disabled></label></div>
+        <button class="st" data-wdel="${w.id}">Excluir carteira</button></div>`).join("")}
+      <table><tr><td>Total em todas as carteiras</td><td><b>${U(c.usdTot)}</b></td></tr></table>
+      <button class="add" data-wadd="1">+ Adicionar carteira</button>
       <p class="vazio">O saldo base já inclui as compras marcadas como "no saldo". Só as compras novas alteram o dólar e o caixa em reais.</p>
       <details><summary class="vazio">Avançado: ajuste de conciliação</summary>
         <div class="cfg"><label>Ajuste (R$)<input type="number" step="any" inputmode="decimal" data-cfg="ajuste" value="${g.ajuste}"></label></div>
@@ -213,13 +222,14 @@ function dolar(){
         <label>Data<input type="date" id="cv_data" value="${hoje}"></label>
         <label>Quantidade (US$)<input type="number" step="any" inputmode="decimal" id="cv_usd"></label>
         <label>Cotação do dia (R$)<input type="number" step="any" inputmode="decimal" id="cv_cot"></label>
+        <label>Carteira<select id="cv_cart">${optsW}</select></label>
       </div>
       <label class="chk"><input type="checkbox" id="cv_caixa" checked> Pago com o saldo em reais (desconta do caixa)</label>
       <div class="acoes"><button class="btn" id="cv_add">Registrar compra</button></div></div>
     <div class="card"><h2>Compras registradas</h2>
       ${cv.length ? `<div style="overflow-x:auto"><table>
-        <tr><th>Data</th><th>US$</th><th>Cotação</th><th>R$</th><th></th></tr>
-        ${cv.map(x => `<tr><td>${fmt(x.data)}${x.base ? ` <small class="vazio">(no saldo)</small>` : ""}</td><td>${U(x.usd)}</td><td>${R(x.cotacao)}</td><td>${R(x.usd*x.cotacao)}</td><td><button class="st" data-dc="${x.id}" aria-label="Excluir compra">✕</button></td></tr>`).join("")}
+        <tr><th>Data</th><th>Carteira</th><th>US$</th><th>Cotação</th><th>R$</th><th></th></tr>
+        ${cv.map(x => `<tr><td>${fmt(x.data)}${x.base ? ` <small class="vazio">(no saldo)</small>` : ""}</td><td>${esc(nomeW(x.carteira))}</td><td>${U(x.usd)}</td><td>${R(x.cotacao)}</td><td>${R(x.usd*x.cotacao)}</td><td><button class="st" data-dc="${x.id}" aria-label="Excluir compra">✕</button></td></tr>`).join("")}
       </table></div>
       <table>
         <tr><td>Total comprado</td><td>${U(totU)}</td></tr>
@@ -232,7 +242,7 @@ function dolar(){
 function addCv(){
   const u = +$("cv_usd").value, c = +$("cv_cot").value;
   if (!(u>0 && c>0)) { alert("Informe a quantidade em dólar e a cotação."); return; }
-  estado.conversoes.push({id:"v"+Date.now(), data:$("cv_data").value, usd:u, cotacao:c, caixa:$("cv_caixa").checked, base:false});
+  estado.conversoes.push({id:"v"+Date.now(), data:$("cv_data").value, usd:u, cotacao:c, caixa:$("cv_caixa").checked, carteira:$("cv_cart").value, base:false});
   tudo();
 }
 
@@ -325,6 +335,7 @@ function despForm(){
         <label>Data<input type="date" id="dp_data" value="${hoje}"></label>
         <label>Categoria<select id="dp_cat">${DCATS.map(k => `<option>${k}</option>`).join("")}</select></label>
         <label>Moeda<select id="dp_moeda">${MOEDAS.map(m => `<option ${m===dp.moeda?"selected":""}>${m}</option>`).join("")}</select></label>
+        <label>Carteira<select id="dp_cart">${estado.carteiras.map(w => `<option value="${w.id}">${esc(w.nome)}</option>`).join("")}</select></label>
       </div>
       <label style="display:block;margin-top:10px;font-size:.85rem;color:var(--suave)">Descrição (opcional)<input class="man" id="dp_desc" placeholder="Ex.: café da manhã"></label>
       <div class="cfg">
@@ -367,11 +378,13 @@ function addDesp(){
   const v = +$("dp_val").value, tu = +$("dp_tu").value, tb = +$("dp_tb").value;
   if (!(v>0 && tu>0 && tb>0)) { alert("Informe o valor e as duas cotações."); return; }
   const usd = v*tu;
-  estado.despesas.push({id:"d"+Date.now(), data:$("dp_data").value, desc:$("dp_desc").value.trim(), cat:$("dp_cat").value, moeda:$("dp_moeda").value, valor:v, taxaUsd:tu, taxaBrl:tb, usd, brl:usd*tb, manual:dp.man});
+  estado.despesas.push({id:"d"+Date.now(), data:$("dp_data").value, desc:$("dp_desc").value.trim(), cat:$("dp_cat").value, moeda:$("dp_moeda").value, valor:v, taxaUsd:tu, taxaBrl:tb, usd, brl:usd*tb, carteira:$("dp_cart").value, manual:dp.man});
   $("dp_val").value = ""; $("dp_desc").value = ""; despPrev(); tudo();
 }
 
 function despesas(){
+  const sc = $("dp_cart");
+  if (sc) { const v = sc.value; sc.innerHTML = estado.carteiras.map(w => `<option value="${w.id}">${esc(w.nome)}</option>`).join(""); sc.value = estado.carteiras.some(w => w.id === v) ? v : estado.carteiras[0].id; }
   const dsp = estado.despesas, c = calc(), cot = estado.config.cotacao;
   const soma2 = (l,k) => l.reduce((x,d) => x+d[k], 0);
   const totU = soma2(dsp,"usd"), totB = soma2(dsp,"brl"), rest = c.usdTot - totU;
@@ -381,6 +394,7 @@ function despesas(){
       <tr><td>Saldo em dólar (aba Câmbio)</td><td>${U(c.usdTot)}</td></tr>
       <tr><td>(−) Despesas na viagem</td><td>${U(totU)} · ${R(totB)}</td></tr>
       <tr><td>Restante</td><td><b>${U(rest)}</b>${cot>0 ? ` · ${R(rest*cot)}` : ""}</td></tr>
+      ${estado.carteiras.length > 1 ? estado.carteiras.map(w => `<tr><td>Carteira ${esc(w.nome)}</td><td>${U(saldoW(w,true))}${cot>0 ? " · " + R(saldoW(w,true)*cot) : ""}</td></tr>`).join("") : ""}
     </table></div>
     <div class="card"><h2>Por categoria</h2><table>
       <tr><th>Categoria</th><th>US$</th><th>R$</th></tr>
@@ -389,7 +403,7 @@ function despesas(){
     </table></div>
     <div class="card"><h2>Despesas lançadas</h2>
       ${ord.length ? ord.map(d => `<div class="item" style="grid-template-columns:1fr auto">
-        <div>${esc(d.desc || d.cat)}<small class="vazio" style="display:block">${fmt(d.data).slice(0,5)} · ${esc(d.cat)}${d.manual ? " · cotação manual" : ""}</small>
+        <div>${esc(d.desc || d.cat)}<small class="vazio" style="display:block">${fmt(d.data).slice(0,5)} · ${esc(d.cat)}${estado.carteiras.length > 1 ? " · " + esc(nomeW(d.carteira)) : ""}${d.manual ? " · cotação manual" : ""}</small>
           <b>${M(d.valor,d.moeda)}</b> → ${U(d.usd)} → <b>${R(d.brl)}</b></div>
         <button class="st" data-dd="${d.id}" aria-label="Excluir despesa">✕</button></div>`).join("") : `<p class="vazio">Nenhuma despesa lançada.</p>`}
     </div>`;
@@ -405,7 +419,7 @@ $("dp_form").addEventListener("input", e => {
 
 // ---- Roteiro ----
 const RES = {pend:"Falta reservar", passe:"Reservar no passe", ok:"Reservado"};
-let rfiltro = "", rfp = "", rpAberto = false, rdiaSel = "";
+let rfiltro = "", rfp = "", rpAberto = false, rpCard = false, rdiaSel = "";
 const DSEM = ["DOM","SEG","TER","QUA","QUI","SEX","SÁB"];
 const lk = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" target="_blank" rel="noopener">link</a>`);
 const chaveHora = i => { const m = /(\d{1,2}):(\d{2})/.exec(i.hora || ""); return m ? m[1].padStart(2,"0") + ":" + m[2] : "99:99"; };
@@ -457,7 +471,7 @@ function roteiro(){
     <div class="dias">${dias.map(d => `<button class="chip ${!todosDias && sel && d.id === sel.id ? "on" : ""}" data-rds="${d.id}">${curto(d)}</button>`).join("")}<button class="chip ${todosDias ? "on" : ""}" data-rds="todos">Todos</button></div>
     ${mostrar.map(blocoDia).join("")}
     <button class="add" data-rnd="1" style="margin-bottom:12px">+ Adicionar dia</button>
-    <div class="card"><h2>Ingressos e passes</h2>
+    <details class="card" id="rp_card" ${rpCard ? "open" : ""}><summary><b>🎟 Ingressos e passes</b></summary>
       ${pe ? `<table>
         <tr><td>Passe escolhido: <b>${esc(pe.nome)}</b> <button class="st" data-rptroca="1">Trocar</button></td><td>${L(pe.preco)}</td></tr>
         <tr><td>Atrações fora do passe</td><td>${L(foraPe)}</td></tr>
@@ -472,7 +486,7 @@ function roteiro(){
         </table></div>` : ""}
         <button class="add" data-rpa="1">+ Adicionar passe</button>
         <p class="vazio">O preço do passe é para o grupo todo, nos dias necessários. Toque no nome do passe para editar ou excluir. Toque em "Escolhido" para desfazer a escolha.</p>
-      </details></div>`;
+      </details></details>`;
 }
 
 let ri = null, rdSel = null;
@@ -518,7 +532,7 @@ $("dy_sal").onclick = () => {
 $("dy_can").onclick = () => $("dy").close();
 $("dy_exc").onclick = () => { if (confirm("Excluir este dia e todos os itens dele?")) { estado.roteiro.dias = estado.roteiro.dias.filter(x => x !== rdSel); $("dy").close(); tudo(); } };
 
-$("roteiro").addEventListener("toggle", e => { if (e.target.id === "rp_det") rpAberto = e.target.open; }, true);
+$("roteiro").addEventListener("toggle", e => { if (e.target.id === "rp_det") rpAberto = e.target.open; if (e.target.id === "rp_card") rpCard = e.target.open; }, true);
 
 function editarMapa(){
   const u = prompt("Cole o link do mapa (Google Earth, Meu Mapas ou outro):", estado.roteiro.mapa || "");
@@ -600,6 +614,13 @@ document.addEventListener("click", e => {
   else if (d.rpe) editarPasse(d.rpe);
   else if (d.rds) { rdiaSel = d.rds; if (d.rds !== "todos") { rfiltro = ""; rfp = ""; } roteiro(); }
   else if (d.mais) $("mais").hidden = !$("mais").hidden;
+  else if (d.wadd) { estado.carteiras.push({id:"w" + Date.now(), nome:estado.config.nomes[estado.carteiras.length] || "Carteira " + (estado.carteiras.length+1), usd:0}); tudo(); }
+  else if (d.wdel) {
+    const em = [...estado.conversoes, ...estado.despesas].some(x => x.carteira === d.wdel);
+    if (estado.carteiras.length < 2) alert("É preciso manter ao menos uma carteira.");
+    else if (em) alert("Esta carteira tem compras ou despesas registradas. Exclua esses lançamentos antes.");
+    else if (confirm("Excluir esta carteira?")) { estado.carteiras = estado.carteiras.filter(w => w.id !== d.wdel); tudo(); }
+  }
   else if (d.rpx !== undefined) { estado.roteiro.passeEscolhido = estado.roteiro.passeEscolhido === d.rpx ? "" : d.rpx; tudo(); }
   else if (d.rptroca) { rpAberto = true; roteiro(); }
   else if (d.rf !== undefined) { if (d.rf === "") { rfiltro = ""; rfp = ""; } else rfiltro = d.rf === rfiltro ? "" : d.rf; roteiro(); }
@@ -660,6 +681,11 @@ document.addEventListener("change", e => {
   if (k === "pessoas") definirPessoas(v);
   else if (k) { estado.config[k] = k==="ajuste" ? v : Math.max(v,0); tudo(); }
   else if (e.target.dataset.cp) periodo(e.target.dataset.cp, e.target.value);
+  else if (e.target.dataset.cw) {
+    const [id,campo] = e.target.dataset.cw.split("|"), w = estado.carteiras.find(x => x.id === id);
+    if (campo === "nome") w.nome = e.target.value.trim() || w.nome; else w.usd = +e.target.value || 0;
+    tudo();
+  }
   else if (e.target.dataset.nome !== undefined) { const i = +e.target.dataset.nome; estado.config.nomes[i] = e.target.value.trim() || "Pessoa " + (i+1); tudo(); }
   else if (ap) {
     const [id,idx] = ap.split("|");
