@@ -109,3 +109,13 @@ summary{cursor:pointer;margin-top:10px}
 .cart{border:1px solid var(--borda);border-radius:12px;padding:10px;margin-top:10px}
 .cart .st{margin-top:8px}
 details.card>summary{margin-top:0;font-size:1rem}
+
+
+/* ---- Identidade visual: fundo e capa ---- */
+:root{--fundo-topo:#dfe5fb}
+@media(prefers-color-scheme:dark){:root{--fundo-topo:#1a2350}}
+body{background:linear-gradient(180deg,var(--fundo-topo) 0,var(--fundo) 420px) no-repeat,var(--fundo);min-height:100vh}
+.capa{border-radius:18px;overflow:hidden;margin-bottom:14px;aspect-ratio:16/9;max-height:340px;background:#1b2a6b;box-shadow:0 4px 16px rgba(20,33,61,.18)}
+.capa img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 40%}
+.capa.mini{aspect-ratio:auto;height:96px;margin-bottom:12px}
+.capa.mini img{object-position:50% 30%}

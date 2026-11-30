@@ -30,7 +30,7 @@ let unsubs = [];                // escutas em tempo real da viagem aberta
 
 // ---- Estado exposto ao app.js ----
 // estado: iniciando | sem-login | carregando | ok | erro
-window.fb = { app, auth, db, usuario: null, estado: "iniciando", erro: "", loja: { viagens: [] }, salvar, excluir, observar, parar, recarregar };
+window.fb = { app, auth, db, usuario: null, estado: "iniciando", erro: "", loja: { viagens: [] }, salvar, excluir, observar, parar, recarregar, entrar: entrarGoogle };
 const avisar = () => document.dispatchEvent(new CustomEvent("fb-estado"));
 
 // ---- Barra de conta (topo da página) ----
@@ -42,6 +42,16 @@ function status(t, extra) { sync.textContent = t === "erro" ? "Erro ao salvar: "
 
 window.addEventListener("offline", () => { sync.textContent = "Sem internet: as alterações ficam salvas no aparelho"; });
 window.addEventListener("online", () => { sync.textContent = "Reconectado ✓"; });
+
+async function entrarGoogle() {
+  try {
+    await signInWithPopup(auth, new GoogleAuthProvider());
+  } catch (e) {
+    if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") {
+      alert("Não foi possível entrar. Código do erro: " + e.code);
+    }
+  }
+}
 
 function desenhar(user) {
   caixa.textContent = "";
@@ -59,15 +69,7 @@ function desenhar(user) {
     const entrar = document.createElement("button");
     entrar.className = "btn";
     entrar.textContent = "Entrar com Google";
-    entrar.onclick = async () => {
-      try {
-        await signInWithPopup(auth, new GoogleAuthProvider());
-      } catch (e) {
-        if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") {
-          alert("Não foi possível entrar. Código do erro: " + e.code);
-        }
-      }
-    };
+    entrar.onclick = entrarGoogle;
     caixa.append(entrar);
   }
 }

@@ -731,6 +731,8 @@ function emblema(v, n){
   return `<svg viewBox="0 0 220 220" role="img" aria-label="${txtDias(n)}">${f}</svg>`;
 }
 
+const capa = (titulo, sub, extra) => `<div class="capa"><img src="capa.jpg" alt="" fetchpriority="high"></div><header><h1>${titulo}</h1><p>${sub}</p>${extra ? `<div style="margin-top:12px">${extra}</div>` : ""}</header>`;
+
 function home(){
   const veioDeViagem = !!viagem;
   salvar(true); viagem = null;
@@ -741,14 +743,15 @@ function home(){
     const msg = {
       iniciando: "Carregando…",
       carregando: "Carregando suas viagens…",
-      "sem-login": "Entre com sua conta Google (botão no canto superior direito) para ver suas viagens.",
+      "sem-login": "Entre com sua conta Google para ver suas viagens.",
       erro: "Não foi possível carregar as viagens (" + esc(window.fb ? window.fb.erro : "") + "). Verifique se esta conta Google tem acesso."
     }[st] || "";
-    $("home").innerHTML = `<header><h1>Minhas viagens</h1><p>${msg}</p></header>`;
+    $("home").innerHTML = capa("Minhas viagens", msg, st === "sem-login" ? `<button class="btn" id="entrar">Entrar com Google</button>` : "");
+    if ($("entrar")) $("entrar").onclick = () => { if (window.fb && window.fb.entrar) window.fb.entrar(); };
     return;
   }
   $("home").innerHTML =
-   `<header><h1>Minhas viagens</h1><p>Escolha uma viagem para ver o planejamento.</p></header>
+   `${capa("Minhas viagens", "Escolha uma viagem para ver o planejamento.")}
     <div class="viagens">
       ${loja.viagens.map(v => `<button class="vcard" data-v="${v.id}">${emblema(v, contagem(v.saida))}<b>${esc(v.nome)}</b><small>${esc(v.destino)} · ${fmt(v.saida)}</small></button>`).join("")}
       <button class="vcard novo" data-nv="1"><span style="font-size:3rem">＋</span><b>Nova viagem</b></button>
