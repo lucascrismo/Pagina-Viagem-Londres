@@ -731,23 +731,23 @@ function emblema(v, n){
   return `<svg viewBox="0 0 220 220" role="img" aria-label="${txtDias(n)}">${f}</svg>`;
 }
 
-const capa = (titulo, sub, extra) => `<div class="capa"><img src="capa.jpg" alt="" fetchpriority="high"></div><header><h1>${titulo}</h1><p>${sub}</p>${extra ? `<div style="margin-top:12px">${extra}</div>` : ""}</header>`;
+// Tela inicial: a capa fica ao fundo (CSS) e os cartões das viagens ficam sobre ela
+const capa = (titulo, sub) => `<div class="home-topo"></div><header class="hero-home"><h1>${titulo}</h1><p>${sub}</p></header>`;
 
 function home(){
   const veioDeViagem = !!viagem;
   salvar(true); viagem = null;
   if (window.fb && window.fb.parar) window.fb.parar();
-  $("viagem").hidden = true; $("home").hidden = false; document.title = "Minhas viagens";
+  $("viagem").hidden = true; $("home").hidden = false; document.title = "Minhas viagens"; document.body.classList.add("tela-home");
   const st = window.fb ? window.fb.estado : "iniciando";
   if (st !== "ok") {
     const msg = {
       iniciando: "Carregando…",
       carregando: "Carregando suas viagens…",
-      "sem-login": "Entre com sua conta Google para ver suas viagens.",
+      "sem-login": "Entre com sua conta Google (botão no canto superior direito) para ver suas viagens.",
       erro: "Não foi possível carregar as viagens (" + esc(window.fb ? window.fb.erro : "") + "). Verifique se esta conta Google tem acesso."
     }[st] || "";
-    $("home").innerHTML = capa("Minhas viagens", msg, st === "sem-login" ? `<button class="btn" id="entrar">Entrar com Google</button>` : "");
-    if ($("entrar")) $("entrar").onclick = () => { if (window.fb && window.fb.entrar) window.fb.entrar(); };
+    $("home").innerHTML = capa("Minhas viagens", msg);
     return;
   }
   $("home").innerHTML =
@@ -762,7 +762,7 @@ function home(){
 function abrirViagem(id){
   viagem = loja.viagens.find(x => x.id === id); estado = viagem.dados; norm();
   dp.moeda = viagem.moeda; cb.de = viagem.moeda; cb.para = viagem.moeda === "USD" ? "BRL" : "USD"; cb.manual = "";
-  $("home").hidden = true; $("viagem").hidden = false; document.title = viagem.nome;
+  $("home").hidden = true; $("viagem").hidden = false; document.title = viagem.nome; document.body.classList.remove("tela-home");
   $("h1").textContent = viagem.nome; $("sub").textContent = txtDias(contagem(viagem.saida));
   abas("resumo"); tudo(); conversor(); buscar(); despForm(); despAuto(false);
   if (window.fb && window.fb.observar) window.fb.observar(viagem);
