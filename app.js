@@ -14,8 +14,9 @@ function lerLoja(){
   // Migração: os dados antigos viram a viagem Londres 2027
   return {viagens:[{id:"v1", nome:"Londres 2027", destino:"Londres", saida:"2027-02-06", moeda:"GBP", forma:"roundel", cor1:"#dc241f", cor2:"#0019a8", dados:carregar()}]};
 }
-let loja = lerLoja(), viagem = null;
-function salvar(){ if (viagem) viagem.dados = estado; try { localStorage.setItem(CHAVE2, JSON.stringify(loja)); } catch(e) { alert("Não foi possível salvar: o armazenamento do navegador está cheio. Remova imagens grandes ou exporte um backup."); } }
+let loja = {viagens: []}, viagem = null;   // as viagens vêm da nuvem (firebase.js)
+const nuvemSalvar = (v, agora) => { if (window.fb && window.fb.salvar && v) window.fb.salvar(v, !!agora); };
+function salvar(agora){ if (viagem) { viagem.dados = estado; nuvemSalvar(viagem, agora); } }
 
 let estado = vazio(), edit = null;
 // Configurações da meta: pessoas, meses restantes e saldo em caixa
@@ -730,8 +731,19 @@ function emblema(v, n){
 }
 
 function home(){
-  salvar(); viagem = null;
+  salvar(true); viagem = null;
   $("viagem").hidden = true; $("home").hidden = false; document.title = "Minhas viagens";
+  const st = window.fb ? window.fb.estado : "iniciando";
+  if (st !== "ok") {
+    const msg = {
+      iniciando: "Carregando…",
+      carregando: "Carregando suas viagens…",
+      "sem-login": "Entre com sua conta Google (botão no canto superior direito) para ver suas viagens.",
+      erro: "Não foi possível carregar as viagens (" + esc(window.fb ? window.fb.erro : "") + "). Verifique se esta conta Google tem acesso."
+    }[st] || "";
+    $("home").innerHTML = `<header><h1>Minhas viagens</h1><p>${msg}</p></header>`;
+    return;
+  }
   $("home").innerHTML =
    `<header><h1>Minhas viagens</h1><p>Escolha uma viagem para ver o planejamento.</p></header>
     <div class="viagens">
@@ -788,13 +800,18 @@ $("dv_sal").onclick = () => {
   if (!v.nome || !v.saida) { alert("Informe o nome e a data de saída."); return; }
   if (v.forma.startsWith("imagem") && !v.img) { alert("Escolha uma imagem ou outra forma de emblema."); return; }
   const dentro = viagem && editV && viagem.id === editV.id;
-  if (editV) Object.assign(editV, v); else loja.viagens.push({id:"v"+Date.now(), ...v, dados:vazio()});
-  salvar(); $("dv").close();
+  let alvo = editV;
+  if (editV) Object.assign(editV, v); else { alvo = {id:"v"+Date.now(), ...v, dados:vazio()}; loja.viagens.push(alvo); }
+  salvar(); nuvemSalvar(alvo, true); $("dv").close();
   if (dentro) abrirViagem(editV.id); else home();
 };
 $("dv_exc").onclick = () => {
   if (!confirm("Excluir esta viagem e todos os dados dela? Isso não pode ser desfeito.")) return;
-  loja.viagens = loja.viagens.filter(x => x !== editV); viagem = null; salvar(); $("dv").close(); home();
+  const del = editV;
+  loja.viagens = loja.viagens.filter(x => x !== del); viagem = null;
+  if (window.fb && window.fb.excluir) window.fb.excluir(del);
+  $("dv").close(); home();
 };
 
+document.addEventListener("fb-estado", () => { loja = (window.fb && window.fb.loja) || {viagens: []}; viagem = null; home(); });
 home();

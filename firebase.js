@@ -1,8 +1,8 @@
-// Firebase: login com Google e conexão com o Firestore.
+// Firebase: login com Google e dados na nuvem (Firestore).
 // Esta configuração NÃO é segredo (identifica o projeto). Quem protege os dados são o login e as regras do Firestore.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDocs, query, where, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDPh4X1UGobBm2dsuUJqtdlPWZIS_5LeVk",
@@ -20,73 +20,22 @@ const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
 });
 
-// Disponibiliza para o app.js
-window.fb = { app, auth, db, usuario: null };
+const SECOES = ["gastos", "roteiro", "aportes", "cambio"];
+const existentes = new Map();   // id da viagem -> ids das despesas que já estão na nuvem
+const pendentes = new Map();    // viagens com alteração ainda não enviada
+let timer = null;
 
-// ---- Migração única: copia as viagens do navegador para o Firestore ----
-// Não apaga nada do navegador. Pode ser repetida: sobrescreve os mesmos documentos.
-function limpar(x, caminho) {
-  // Firestore não aceita "undefined" nem lista dentro de lista
-  caminho = caminho || "dados";
-  if (Array.isArray(x)) {
-    return x.map((v, i) => {
-      if (Array.isArray(v)) throw new Error("lista dentro de lista em " + caminho + "[" + i + "]");
-      return limpar(v, caminho + "[" + i + "]");
-    });
-  }
-  if (x && typeof x === "object") {
-    const o = {};
-    for (const k of Object.keys(x)) if (x[k] !== undefined) o[k] = limpar(x[k], caminho + "." + k);
-    return o;
-  }
-  return x;
-}
-
-async function migrar() {
-  const user = auth.currentUser;
-  if (!user) { alert("Entre com Google primeiro."); return; }
-  let loja = null;
-  try { loja = JSON.parse(localStorage.getItem("viagens-v2")); } catch (e) {}
-  if (!loja || !loja.viagens || !loja.viagens.length) { alert("Não encontrei viagens neste navegador."); return; }
-  if (!confirm("Enviar " + loja.viagens.length + " viagem(ns) deste navegador para a nuvem? Nada será apagado daqui.")) return;
-
-  const conhecidas = ["categorias", "config", "aportes", "conversoes", "carteiras", "despesas", "roteiro"];
-  const avisos = [];
-  let enviadas = 0;
-  try {
-    for (const v of loja.viagens) {
-      const dados = v.dados || {};
-      const basico = Object.assign({}, v); delete basico.dados;
-      const principal = limpar(basico, "viagem");
-      if (JSON.stringify(principal).length > 900000) throw new Error("a viagem \"" + v.nome + "\" tem imagem grande demais");
-      const id = String(v.id);
-      const b = writeBatch(db);
-      b.set(doc(db, "viagens", id), Object.assign(principal, {
-        config: limpar(dados.config || {}, "config"),
-        dono: user.uid,
-        membrosEmails: [user.email],
-        atualizadoEm: serverTimestamp()
-      }));
-      b.set(doc(db, "viagens", id, "secoes", "gastos"),  limpar({ categorias: dados.categorias || [] }, "gastos"));
-      b.set(doc(db, "viagens", id, "secoes", "roteiro"), limpar(dados.roteiro || {}, "roteiro"));
-      b.set(doc(db, "viagens", id, "secoes", "aportes"), limpar({ aportes: dados.aportes || [] }, "aportes"));
-      b.set(doc(db, "viagens", id, "secoes", "cambio"),  limpar({ conversoes: dados.conversoes || [], carteiras: dados.carteiras || [] }, "cambio"));
-      (dados.despesas || []).forEach((d, i) => {
-        const did = String(d.id !== undefined ? d.id : "d" + i).replace(/\//g, "_");
-        b.set(doc(db, "viagens", id, "despesas", did), limpar(d, "despesas[" + i + "]"));
-      });
-      await b.commit();
-      enviadas++;
-      Object.keys(dados).filter(k => !conhecidas.includes(k)).forEach(k => avisos.push(v.nome + ": campo \"" + k + "\" não foi enviado"));
-    }
-    alert("Pronto! " + enviadas + " viagem(ns) enviada(s) para a nuvem." + (avisos.length ? "\n\nAvisos:\n" + avisos.join("\n") : ""));
-  } catch (e) {
-    alert("Erro ao enviar (" + enviadas + " enviada(s) antes do erro): " + (e.code || e.message));
-  }
-}
+// ---- Estado exposto ao app.js ----
+// estado: iniciando | sem-login | carregando | ok | erro
+window.fb = { app, auth, db, usuario: null, estado: "iniciando", erro: "", loja: { viagens: [] }, salvar, excluir };
+const avisar = () => document.dispatchEvent(new CustomEvent("fb-estado"));
 
 // ---- Barra de conta (topo da página) ----
 const caixa = document.getElementById("conta");
+const sync = document.createElement("span");
+sync.className = "vazio";
+const TXT = { salvando: "Salvando…", ok: "Salvo ✓", offline: "Sem internet: salvo no aparelho, será enviado quando voltar" };
+function status(t, extra) { sync.textContent = t === "erro" ? "Erro ao salvar: " + extra : (TXT[t] || ""); }
 
 function desenhar(user) {
   caixa.textContent = "";
@@ -97,13 +46,10 @@ function desenhar(user) {
     const sair = document.createElement("button");
     sair.className = "btn sec";
     sair.textContent = "Sair";
-    sair.onclick = () => signOut(auth);
-    const nuvem = document.createElement("button");
-    nuvem.className = "btn sec";
-    nuvem.textContent = "Enviar para a nuvem";
-    nuvem.onclick = migrar;
-    caixa.append(nome, nuvem, sair);
+    sair.onclick = async () => { await gravarPendentes(); signOut(auth); };
+    caixa.append(sync, nome, sair);
   } else {
+    sync.textContent = "";
     const entrar = document.createElement("button");
     entrar.className = "btn";
     entrar.textContent = "Entrar com Google";
@@ -120,8 +66,147 @@ function desenhar(user) {
   }
 }
 
-onAuthStateChanged(auth, user => {
+// ---- Utilitário: Firestore não aceita "undefined" nem lista dentro de lista ----
+function limpar(x, caminho) {
+  caminho = caminho || "dados";
+  if (Array.isArray(x)) {
+    return x.map((v, i) => {
+      if (Array.isArray(v)) throw new Error("lista dentro de lista em " + caminho + "[" + i + "]");
+      return limpar(v, caminho + "[" + i + "]");
+    });
+  }
+  if (x && typeof x === "object") {
+    const o = {};
+    for (const k of Object.keys(x)) if (x[k] !== undefined) o[k] = limpar(x[k], caminho + "." + k);
+    return o;
+  }
+  return x;
+}
+
+// ---- Ler da nuvem ----
+async function carregarLoja(user) {
+  const snap = await getDocs(query(collection(db, "viagens"), where("membrosEmails", "array-contains", user.email)));
+  existentes.clear();
+  const viagens = [];
+  for (const d of snap.docs) {
+    const id = d.id;
+    const [sec, desp] = await Promise.all([
+      getDocs(collection(db, "viagens", id, "secoes")),
+      getDocs(collection(db, "viagens", id, "despesas"))
+    ]);
+    const s = {};
+    sec.forEach(x => { s[x.id] = x.data(); });
+    const b = d.data();
+    const basico = Object.assign({}, b);
+    ["config", "dono", "membrosEmails", "atualizadoEm"].forEach(k => delete basico[k]);
+    const despesas = desp.docs.map(x => x.data())
+      .sort((a, c) => (a._ordem || 0) - (c._ordem || 0))
+      .map(x => { const o = Object.assign({}, x); delete o._ordem; return o; });
+    basico.id = id;
+    basico.dados = {
+      config: b.config || {},
+      categorias: (s.gastos || {}).categorias || [],
+      roteiro: s.roteiro || {},
+      aportes: (s.aportes || {}).aportes || [],
+      conversoes: (s.cambio || {}).conversoes || [],
+      carteiras: (s.cambio || {}).carteiras || [],
+      despesas
+    };
+    existentes.set(id, new Set(desp.docs.map(x => x.id)));
+    viagens.push(basico);
+  }
+  viagens.sort((a, c) => String(a.saida).localeCompare(String(c.saida)));
+  return { viagens };
+}
+
+// ---- Gravar na nuvem (com pequena espera para juntar várias alterações) ----
+function salvar(v, agora) {
+  if (!window.fb.usuario || window.fb.estado !== "ok" || !v) return;
+  pendentes.set(v.id, v);
+  status("salvando");
+  clearTimeout(timer);
+  if (agora) gravarPendentes(); else timer = setTimeout(gravarPendentes, 800);
+}
+
+async function gravarPendentes() {
+  clearTimeout(timer);
+  const lista = [...pendentes.values()];
+  pendentes.clear();
+  for (const v of lista) {
+    try { await gravarViagem(v); status("ok"); }
+    catch (e) { status("erro", e.code || e.message); }
+  }
+}
+
+async function gravarViagem(v) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("sem login");
+  const id = String(v.id);
+  const dados = v.dados || {};
+  const basico = Object.assign({}, v); delete basico.dados;
+  const nova = !existentes.has(id);
+  const principal = limpar(basico, "viagem");
+  if (JSON.stringify(principal).length > 900000) throw new Error("imagem grande demais");
+  principal.config = limpar(dados.config || {}, "config");
+  principal.atualizadoEm = serverTimestamp();
+
+  const b = writeBatch(db);
+  if (nova) {
+    principal.dono = user.uid;
+    principal.membrosEmails = [user.email];
+    b.set(doc(db, "viagens", id), principal);
+  } else {
+    b.update(doc(db, "viagens", id), principal);   // não mexe em dono nem em membrosEmails
+  }
+  b.set(doc(db, "viagens", id, "secoes", "gastos"),  limpar({ categorias: dados.categorias || [] }, "gastos"));
+  b.set(doc(db, "viagens", id, "secoes", "roteiro"), limpar(dados.roteiro || {}, "roteiro"));
+  b.set(doc(db, "viagens", id, "secoes", "aportes"), limpar({ aportes: dados.aportes || [] }, "aportes"));
+  b.set(doc(db, "viagens", id, "secoes", "cambio"),  limpar({ conversoes: dados.conversoes || [], carteiras: dados.carteiras || [] }, "cambio"));
+
+  const novosIds = new Set();
+  (dados.despesas || []).forEach((d, i) => {
+    const did = String(d.id !== undefined ? d.id : "d" + i).replace(/\//g, "_");
+    novosIds.add(did);
+    b.set(doc(db, "viagens", id, "despesas", did), Object.assign(limpar(d, "despesas[" + i + "]"), { _ordem: i }));
+  });
+  (existentes.get(id) || new Set()).forEach(did => { if (!novosIds.has(did)) b.delete(doc(db, "viagens", id, "despesas", did)); });
+  if (novosIds.size > 450) throw new Error("despesas demais para gravar de uma vez");
+
+  const p = b.commit().then(() => { existentes.set(id, novosIds); });
+  if (!navigator.onLine) { status("offline"); p.then(() => status("ok")).catch(e => status("erro", e.code || e.message)); return; }
+  await p;
+}
+
+async function excluir(v) {
+  if (!window.fb.usuario || !v) return;
+  const id = String(v.id);
+  pendentes.delete(id);
+  const b = writeBatch(db);
+  SECOES.forEach(s => b.delete(doc(db, "viagens", id, "secoes", s)));
+  const ids = new Set(existentes.get(id) || []);
+  ((v.dados || {}).despesas || []).forEach((d, i) => ids.add(String(d.id !== undefined ? d.id : "d" + i).replace(/\//g, "_")));
+  ids.forEach(did => b.delete(doc(db, "viagens", id, "despesas", did)));
+  b.delete(doc(db, "viagens", id));
+  try { await b.commit(); existentes.delete(id); status("ok"); }
+  catch (e) { status("erro", e.code || e.message); }
+}
+
+// ---- Reage ao login / logout ----
+onAuthStateChanged(auth, async user => {
   window.fb.usuario = user;
   desenhar(user);
-  document.dispatchEvent(new CustomEvent("fb-usuario", { detail: user }));
+  if (!user) {
+    window.fb.estado = "sem-login"; window.fb.loja = { viagens: [] }; window.fb.erro = "";
+    avisar();
+    return;
+  }
+  window.fb.estado = "carregando"; avisar();
+  try {
+    window.fb.loja = await carregarLoja(user);
+    window.fb.estado = "ok"; window.fb.erro = "";
+  } catch (e) {
+    window.fb.loja = { viagens: [] };
+    window.fb.estado = "erro"; window.fb.erro = e.code || e.message;
+  }
+  avisar();
 });
