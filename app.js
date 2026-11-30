@@ -18,6 +18,23 @@ let loja = {viagens: []}, viagem = null;   // as viagens vêm da nuvem (firebase
 const nuvemSalvar = (v, agora) => { if (window.fb && window.fb.salvar && v) window.fb.salvar(v, !!agora); };
 function salvar(agora){ if (viagem) { viagem.dados = estado; nuvemSalvar(viagem, agora); } }
 
+// ---- Permissões por seção (vêm da nuvem: viagem._acesso e viagem._dono) ----
+const SECS_UI = ["resumo","roteiro","gastos","despesas","aportes","cambio"];
+const nivelSecao = s => (viagem && viagem._acesso && viagem._acesso[s]) || "editar";   // nenhum | ver | editar
+const ehDono = () => !viagem || viagem._dono !== false;
+function aplicarAcesso(){
+  SECS_UI.forEach(s => document.querySelectorAll(`[data-aba="${s}"]`).forEach(b => { b.hidden = nivelSecao(s) === "nenhum"; }));
+  document.querySelectorAll('[data-aba="dados"]').forEach(b => { b.hidden = !ehDono(); });
+  const m = document.querySelector("[data-mais]");
+  if (m) m.hidden = !(ehDono() || nivelSecao("aportes") !== "nenhum" || nivelSecao("cambio") !== "nenhum");
+  document.querySelectorAll("[data-ev],[data-comp]").forEach(b => { b.hidden = !ehDono(); });
+  SECS_UI.forEach(s => {
+    const c = $(s), ro = nivelSecao(s) !== "editar";
+    c.classList.toggle("ro", ro);
+    if (ro) c.querySelectorAll("input,select,textarea").forEach(i => { if (!i.closest("#conv")) i.disabled = true; });
+  });
+}
+
 let estado = vazio(), edit = null;
 // Configurações da meta: pessoas, meses restantes e saldo em caixa
 const MESES = [["Até Jul/2026",0],["Ago/2026",0],["Set/2026",0],["Out/2026",0],["Nov/2026",0],["Dez/2026",1],["Jan/2027",1],["Fev/2027",1]];
@@ -126,16 +143,22 @@ const anel = pc => `<svg viewBox="0 0 80 80" class="anel" role="img" aria-label=
 const barra = (a,b) => `<div class="trilho"><i style="width:${b ? Math.min(100, Math.max(0, Math.round(a/b*100))) : 0}%"></i></div>`;
 
 function resumo(){
+  const ok = s => nivelSecao(s) !== "nenhum";
+  if (SECS_UI.every(s => !ok(s))) {
+    $("resumo").innerHTML = `<div class="card"><h2>Sem acesso</h2><p class="vazio">O dono ainda não liberou nenhuma seção desta viagem para você.</p></div>`;
+    return;
+  }
+  const caixa = ok("gastos") && ok("aportes") && ok("cambio");
   const c=calc(), g=c.g, pc=c.T?Math.round(c.P/c.T*100):0;
   const mm = v => c.meses ? R(v) : "—", dd = viagem ? contagem(viagem.saida) : 0;
   $("resumo").innerHTML =
-   `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "dias para a saída" : dd === 1 ? "dia para a saída" : "Boa viagem!"}</span></div>${anel(pc)}</div>
-    <div class="cards">
+   `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "dias para a saída" : dd === 1 ? "dia para a saída" : "Boa viagem!"}</span></div>${ok("gastos") ? anel(pc) : ""}</div>
+    ${ok("gastos") ? `<div class="cards">
       <div class="card"><small>Total estimado</small><b>${R(c.T)}</b></div>
       <div class="card k-ok"><small>Já pago</small><b>${R(c.P)}</b></div>
       <div class="card k-pend"><small>Pendente</small><b>${R(c.D)}</b></div>
-    </div>
-    <div class="card"><h2>Saldo disponível em caixa</h2>
+    </div>` : ""}
+    ${caixa ? `<div class="card"><h2>Saldo disponível em caixa</h2>
       <div class="cfg">
         <label>Cotação do dólar hoje (R$)<input type="number" step="any" inputmode="decimal" data-cfg="cotacao" value="${g.cotacao}"></label>
       </div>
@@ -156,8 +179,8 @@ function resumo(){
         <tr><td>Por mês (total)</td><td>${mm(c.pm)}</td></tr>
         <tr><td>Por pessoa, por mês</td><td><b>${mm(c.pp)}</b></td></tr>
         <tr><td>Por pessoa, até o fim</td><td>${R(g.pessoas?c.falta/g.pessoas:0)}</td></tr>
-      </table></div>
-    <div class="card"><h2>Por categoria</h2>${estado.categorias.map(k => { const t = soma(k), p = soma(k,true); return `<div style="margin-top:14px"><div class="topo"><span>${esc(k.nome)}</span><b>${R(t)}</b></div>${barra(p,t)}<small class="vazio">Pago ${R(p)} · Pendente ${R(t-p)}</small></div>`; }).join("")}</div>`;
+      </table></div>` : ""}
+    ${ok("gastos") ? `<div class="card"><h2>Por categoria</h2>${estado.categorias.map(k => { const t = soma(k), p = soma(k,true); return `<div style="margin-top:14px"><div class="topo"><span>${esc(k.nome)}</span><b>${R(t)}</b></div>${barra(p,t)}<small class="vazio">Pago ${R(p)} · Pendente ${R(t-p)}</small></div>`; }).join("")}</div>` : ""}`;
 }
 
 function aportes(){
@@ -567,10 +590,12 @@ function gastos(){
     </section>`).join("");
 }
 
-function redesenhar(){ resumo(); gastos(); roteiro(); aportes(); dolar(); despesas(); }
+function redesenhar(){ resumo(); gastos(); roteiro(); aportes(); dolar(); despesas(); aplicarAcesso(); }
 function tudo(){ salvar(); redesenhar(); }
 
 function abas(a){
+  if (a === "dados" && !ehDono()) return;
+  if (a !== "dados" && nivelSecao(a) === "nenhum" && SECS_UI.some(s => nivelSecao(s) !== "nenhum")) return;
   ["resumo","gastos","roteiro","aportes","cambio","despesas","dados"].forEach(x => { $(x).hidden = x!==a; });
   document.querySelectorAll("#abas button, #mais button").forEach(b => b.classList.toggle("on", b.dataset.aba===a || (!!b.dataset.mais && ["aportes","cambio","dados"].includes(a))));
   $("mais").hidden = true; window.scrollTo(0, 0);
@@ -633,6 +658,7 @@ document.addEventListener("click", e => {
   }
   else if (d.nv) editarViagem(null);
   else if (d.volta) home();
+  else if (d.comp) abrirCompartilhar();
   else if (d.ev) editarViagem(viagem.id);
   else if (d.dd) { estado.despesas = estado.despesas.filter(x => x.id !== d.dd); tudo(); }
   else if (d.dc) { estado.conversoes = estado.conversoes.filter(x => x.id !== d.dc); tudo(); }
@@ -764,7 +790,8 @@ function abrirViagem(id){
   dp.moeda = viagem.moeda; cb.de = viagem.moeda; cb.para = viagem.moeda === "USD" ? "BRL" : "USD"; cb.manual = "";
   $("home").hidden = true; $("viagem").hidden = false; document.title = viagem.nome; document.body.classList.remove("tela-home");
   $("h1").textContent = viagem.nome; $("sub").textContent = txtDias(contagem(viagem.saida));
-  abas("resumo"); tudo(); conversor(); buscar(); despForm(); despAuto(false);
+  abas(SECS_UI.find(s => nivelSecao(s) !== "nenhum") || "resumo"); tudo(); conversor(); buscar(); despForm(); despAuto(false);
+  aplicarAcesso();
   if (window.fb && window.fb.observar) window.fb.observar(viagem);
 }
 
@@ -820,6 +847,85 @@ $("dv_exc").onclick = () => {
   if (window.fb && window.fb.excluir) window.fb.excluir(del);
   $("dv").close(); home();
 };
+
+// ---- Guardas: sem permissão de edição, as ações que alteram dados são ignoradas ----
+function secaoDoClique(b){
+  const d = b.dataset;
+  if (d.st || d.ed || d.add) return "gastos";
+  if (b.id === "cv_add" || d.dc || d.wadd || d.wdel) return "cambio";
+  if (b.id === "dp_add" || d.dd) return "despesas";
+  if (d.rmapa || d.rdia || d.rnd || d.ritem || d.radd || d.rpa || d.rpe || d.rpx !== undefined || d.pc) return "roteiro";
+  return null;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || !viagem) return;
+  if ((b.dataset.ev || b.dataset.comp) && !ehDono()) { e.stopPropagation(); e.preventDefault(); return; }
+  const s = secaoDoClique(b);
+  if (s && nivelSecao(s) !== "editar") { e.stopPropagation(); e.preventDefault(); }
+}, true);
+document.addEventListener("change", e => {
+  if (!viagem) return;
+  const t = e.target, d = t.dataset;
+  let s = null;
+  if (d.ap !== undefined || d.cp !== undefined || d.nome !== undefined) s = "aportes";
+  else if (d.cw !== undefined) s = "cambio";
+  else if (d.cfg !== undefined) { const c = t.closest("#resumo,#aportes,#gastos,#cambio,#despesas"); s = c ? c.id : "resumo"; }
+  if (s && nivelSecao(s) !== "editar") { e.stopPropagation(); redesenhar(); }
+}, true);
+
+// ---- Compartilhar (só o dono): convidar por e-mail e escolher o que cada pessoa vê ou edita ----
+const NOMES_PERM = [["resumo","Resumo"],["gastos","Gastos"],["roteiro","Roteiro"],["aportes","Aportes"],["cambio","Câmbio"],["despesas","Despesas"]];
+let dcLista = [];
+const selNivel = (valor, attrs) => `<select ${attrs}>${[["nenhum","Sem acesso"],["ver","Só ver"],["editar","Editar"]].map(([v,t]) => `<option value="${v}"${v===valor?" selected":""}>${t}</option>`).join("")}</select>`;
+function dcRender(){
+  $("dc_lista").innerHTML = dcLista.length
+    ? dcLista.map(m => `<div class="cart"><div class="topo"><b>${esc(m.email)}</b><button class="st" data-dcrm="${esc(m.email)}">Remover</button></div><div class="cfg">${NOMES_PERM.map(([k,n]) => `<label>${n}${selNivel(m.permissoes[k], `data-dcp="${esc(m.email)}|${k}"`)}</label>`).join("")}</div></div>`).join("")
+    : `<p class="vazio">Ninguém foi convidado ainda.</p>`;
+}
+async function abrirCompartilhar(){
+  if (!viagem || !ehDono()) return;
+  $("dc_msg").textContent = ""; $("dc_email").value = "";
+  $("dc_lista").innerHTML = `<p class="vazio">Carregando…</p>`;
+  $("dc").showModal();
+  try { dcLista = await window.fb.listarMembros(viagem); dcRender(); }
+  catch (e) { $("dc_lista").innerHTML = `<p class="vazio">Não foi possível carregar os convidados (${esc(e.code || e.message)}).</p>`; }
+}
+$("dc_add").onclick = async () => {
+  const email = $("dc_email").value.trim().toLowerCase(), msg = t => { $("dc_msg").textContent = t; };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return msg("Digite um e-mail válido.");
+  if (window.fb.usuario && email === window.fb.usuario.email.toLowerCase()) return msg("Esse é o seu e-mail: você já é o dono.");
+  if (dcLista.some(m => m.email === email)) return msg("Essa pessoa já foi convidada. Ajuste as permissões abaixo.");
+  const p = {}; NOMES_PERM.forEach(([k]) => { p[k] = $("dc_pre").value; });
+  try {
+    await window.fb.salvarMembro(viagem, email, p);
+    dcLista.push({email, permissoes: p}); dcLista.sort((a,b) => a.email.localeCompare(b.email)); dcRender();
+    $("dc_email").value = "";
+    msg("Convite criado. A pessoa deve entrar no site com esse e-mail Google para ver a viagem.");
+  } catch (e) { msg("Não foi possível convidar (" + (e.code || e.message) + ")."); }
+};
+$("dc_lista").addEventListener("change", async e => {
+  const x = e.target.dataset.dcp; if (!x) return;
+  const [email, k] = x.split("|"), m = dcLista.find(i => i.email === email); if (!m) return;
+  const antes = m.permissoes[k]; m.permissoes[k] = e.target.value;
+  try { await window.fb.salvarMembro(viagem, email, m.permissoes); $("dc_msg").textContent = "Permissão salva."; }
+  catch (err) { m.permissoes[k] = antes; dcRender(); $("dc_msg").textContent = "Não foi possível salvar (" + (err.code || err.message) + ")."; }
+});
+$("dc_lista").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b || !b.dataset.dcrm) return;
+  const email = b.dataset.dcrm;
+  if (!confirm("Remover o acesso de " + email + " a esta viagem?")) return;
+  try { await window.fb.removerMembro(viagem, email); dcLista = dcLista.filter(i => i.email !== email); dcRender(); $("dc_msg").textContent = "Acesso removido."; }
+  catch (err) { $("dc_msg").textContent = "Não foi possível remover (" + (err.code || err.message) + ")."; }
+});
+$("dc_fechar").onclick = () => $("dc").close();
+
+// O dono mudou ou retirou o acesso desta pessoa enquanto a viagem estava aberta
+document.addEventListener("fb-acesso", () => {
+  if (!viagem) return;
+  if ($("dc").open) $("dc").close();
+  alert("O acesso a esta viagem foi alterado pelo dono. Voltando para a lista.");
+  home();
+});
 
 // Mudança feita em outro aparelho na viagem aberta: aplica sem atrapalhar quem está digitando
 document.addEventListener("fb-remoto", e => {

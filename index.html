@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Minhas viagens</title>
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <div class="w">
@@ -13,7 +13,7 @@
   <section id="viagem" hidden>
   <header>
     <div class="capa mini"><img src="capa.jpg" alt=""></div>
-    <div class="acoes" style="margin:0 0 12px"><button class="btn sec" data-volta="1">← Minhas viagens</button><button class="btn sec" data-ev="1">Editar viagem</button></div>
+    <div class="acoes" style="margin:0 0 12px"><button class="btn sec" data-volta="1">← Minhas viagens</button><button class="btn sec" data-ev="1">Editar viagem</button><button class="btn sec" data-comp="1">Compartilhar</button></div>
     <h1 id="h1"></h1>
     <p id="sub"></p>
   </header>
@@ -72,6 +72,17 @@
   <div class="acoes"><button class="btn" id="dv_sal">Salvar</button><button class="btn sec" id="dv_can">Cancelar</button><button class="btn perigo" id="dv_exc">Excluir viagem</button></div>
 </dialog>
 
+<dialog id="dc">
+  <h2>Compartilhar viagem</h2>
+  <p class="vazio">Convide pelo e-mail Google. Para cada pessoa, escolha o que ela pode ver ou editar em cada seção.</p>
+  <label>E-mail do convidado<input type="email" id="dc_email" placeholder="amigo@gmail.com" autocomplete="off"></label>
+  <label>Permissão inicial (você ajusta por seção depois)<select id="dc_pre"><option value="ver">Só ver tudo</option><option value="editar">Editar tudo</option><option value="nenhum">Sem acesso</option></select></label>
+  <div class="acoes"><button class="btn" id="dc_add">Convidar</button></div>
+  <p class="vazio" id="dc_msg"></p>
+  <div id="dc_lista"></div>
+  <div class="acoes"><button class="btn sec" id="dc_fechar">Fechar</button></div>
+</dialog>
+
 <dialog id="di">
   <h2 id="di_t">Item</h2>
   <label>Horário<input id="di_hora" placeholder="Ex.: 09:20–11:30"></label>
@@ -107,7 +118,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=16"></script>
-<script type="module" src="firebase.js?v=5"></script>
+<script src="app.js?v=17"></script>
+<script type="module" src="firebase.js?v=6"></script>
 </body>
 </html>

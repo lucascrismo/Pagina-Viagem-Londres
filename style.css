@@ -143,3 +143,9 @@ body.tela-home::after{content:"";position:fixed;inset:0;z-index:0;background:lin
   .home-topo{height:34vw}
   .tela-home #conta .vazio{text-shadow:0 1px 6px rgba(0,0,0,.9)}
 }
+
+/* seção em modo "só ver": esconde os botões que criam, apagam ou mudam dados */
+.ro .add,.ro [data-wadd],.ro [data-wdel],.ro #cv_add,.ro #dp_add,.ro [data-dd],.ro [data-dc],.ro [data-rnd],.ro [data-radd],.ro [data-rpa],.ro [data-rpe],.ro [data-rmapa]{display:none!important}
+.ro [data-st],.ro [data-pc],.ro [data-ed],.ro [data-ritem],.ro [data-rpx]{pointer-events:none}
+#dc{width:min(94vw,520px)}
+#dc .cart .cfg{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}

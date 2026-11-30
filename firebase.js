@@ -2,7 +2,7 @@
 // Esta configuração NÃO é segredo (identifica o projeto). Quem protege os dados são o login e as regras do Firestore.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDocs, onSnapshot, query, where, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, getDocs, onSnapshot, query, where, writeBatch, serverTimestamp, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDPh4X1UGobBm2dsuUJqtdlPWZIS_5LeVk",
@@ -20,8 +20,11 @@ const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
 });
 
-const SECOES = ["gastos", "roteiro", "aportes", "cambio"];
-const existentes = new Map();   // id da viagem -> ids das despesas que já estão na nuvem
+const SECOES = ["gastos", "roteiro", "aportes", "cambio"];                         // documentos em viagens/{id}/secoes
+const PERMS = ["resumo", "gastos", "roteiro", "aportes", "cambio", "despesas"];    // o que se pode liberar por pessoa
+const NIVEIS = ["nenhum", "ver", "editar"];
+
+const salvos = new Map();       // id da viagem -> como cada pedaço está na nuvem (para gravar só o que mudou)
 const pendentes = new Map();    // viagens com alteração ainda não enviada
 let timer = null;
 let gravando = 0;               // gravações em andamento
@@ -30,7 +33,11 @@ let unsubs = [];                // escutas em tempo real da viagem aberta
 
 // ---- Estado exposto ao app.js ----
 // estado: iniciando | sem-login | carregando | ok | erro
-window.fb = { app, auth, db, usuario: null, estado: "iniciando", erro: "", loja: { viagens: [] }, salvar, excluir, observar, parar, recarregar, entrar: entrarGoogle };
+window.fb = {
+  app, auth, db, usuario: null, estado: "iniciando", erro: "", loja: { viagens: [] },
+  salvar, excluir, observar, parar, recarregar, entrar: entrarGoogle,
+  listarMembros, salvarMembro, removerMembro
+};
 const avisar = () => document.dispatchEvent(new CustomEvent("fb-estado"));
 
 // ---- Barra de conta (topo da página) ----
@@ -74,7 +81,18 @@ function desenhar(user) {
   }
 }
 
-// ---- Utilitário: Firestore não aceita "undefined" nem lista dentro de lista ----
+// ---- Utilitários ----
+const emailLc = () => ((auth.currentUser && auth.currentUser.email) || "").toLowerCase();
+const todos = n => { const o = {}; PERMS.forEach(p => { o[p] = n; }); return o; };
+function acessoDe(perm) {
+  const a = todos("nenhum");
+  if (perm) PERMS.forEach(p => { if (NIVEIS.includes(perm[p])) a[p] = perm[p]; });
+  return a;
+}
+const algumEditar = a => PERMS.some(p => a[p] === "editar");
+const idDesp = (d, i) => String(d.id !== undefined ? d.id : "d" + i).replace(/\//g, "_");
+
+// Firestore não aceita "undefined" nem lista dentro de lista
 function limpar(x, caminho) {
   caminho = caminho || "dados";
   if (Array.isArray(x)) {
@@ -92,13 +110,16 @@ function limpar(x, caminho) {
 }
 
 // ---- Monta o objeto de viagem que o app.js usa a partir dos documentos da nuvem ----
-function montarViagem(id, b, s, despDocs) {
+// _dono e _acesso só existem na memória (não são gravados)
+function montarViagem(id, b, s, despDocs, acesso, dono) {
   const basico = Object.assign({}, b);
   ["config", "dono", "membrosEmails", "atualizadoEm"].forEach(k => delete basico[k]);
   const despesas = despDocs.map(x => x.data())
     .sort((a, c) => (a._ordem || 0) - (c._ordem || 0))
     .map(x => { const o = Object.assign({}, x); delete o._ordem; return o; });
   basico.id = id;
+  basico._dono = dono;
+  basico._acesso = acesso;
   basico.dados = {
     config: b.config || {},
     categorias: (s.gastos || {}).categorias || [],
@@ -111,21 +132,54 @@ function montarViagem(id, b, s, despDocs) {
   return basico;
 }
 
+// Cada pedaço da viagem em texto, para comparar com o que já está na nuvem
+function pecas(v) {
+  const d = v.dados || {};
+  const basico = {};
+  Object.keys(v).forEach(k => { if (k !== "dados" && k[0] !== "_") basico[k] = v[k]; });
+  const desp = new Map();
+  (d.despesas || []).forEach((x, i) => desp.set(idDesp(x, i), JSON.stringify(limpar(Object.assign({}, x, { _ordem: i }), "despesas[" + i + "]"))));
+  return {
+    base: JSON.stringify(limpar(basico, "viagem")),
+    config: JSON.stringify(limpar(d.config || {}, "config")),
+    gastos: JSON.stringify(limpar({ categorias: d.categorias || [] }, "gastos")),
+    roteiro: JSON.stringify(limpar(d.roteiro || {}, "roteiro")),
+    aportes: JSON.stringify(limpar({ aportes: d.aportes || [] }, "aportes")),
+    cambio: JSON.stringify(limpar({ conversoes: d.conversoes || [], carteiras: d.carteiras || [] }, "cambio")),
+    desp
+  };
+}
+
 // ---- Ler da nuvem ----
 async function carregarLoja(user) {
-  const snap = await getDocs(query(collection(db, "viagens"), where("membrosEmails", "array-contains", user.email)));
-  existentes.clear();
+  const eu = user.email.toLowerCase();
+  const snap = await getDocs(query(collection(db, "viagens"), where("membrosEmails", "array-contains", eu)));
+  salvos.clear();
   const viagens = [];
   for (const d of snap.docs) {
     const id = d.id;
-    const [sec, desp] = await Promise.all([
-      getDocs(collection(db, "viagens", id, "secoes")),
-      getDocs(collection(db, "viagens", id, "despesas"))
-    ]);
+    const b = d.data();
+    const dono = b.dono === user.uid;
+    let acesso;
+    if (dono) acesso = todos("editar");
+    else {
+      let m = null;
+      try { m = await getDoc(doc(db, "viagens", id, "membros", eu)); } catch (e) { /* sem permissão */ }
+      acesso = acessoDe(m && m.exists() ? m.data().permissoes : null);
+    }
     const s = {};
-    sec.forEach(x => { s[x.id] = x.data(); });
-    const v = montarViagem(id, d.data(), s, desp.docs);
-    existentes.set(id, new Set(desp.docs.map(x => x.id)));
+    for (const nome of SECOES) {
+      if (acesso[nome] === "nenhum") continue;
+      try { const x = await getDoc(doc(db, "viagens", id, "secoes", nome)); if (x.exists()) s[nome] = x.data(); }
+      catch (e) { acesso[nome] = "nenhum"; }
+    }
+    let despDocs = [];
+    if (acesso.despesas !== "nenhum") {
+      try { despDocs = (await getDocs(collection(db, "viagens", id, "despesas"))).docs; }
+      catch (e) { acesso.despesas = "nenhum"; }
+    }
+    const v = montarViagem(id, b, s, despDocs, acesso, dono);
+    salvos.set(id, pecas(v));
     ultimo.set(id, JSON.stringify(v));
     viagens.push(v);
   }
@@ -150,36 +204,57 @@ function parar() { unsubs.forEach(f => f()); unsubs = []; }
 function observar(v) {
   parar();
   const id = String(v.id);
-  const est = {};
-  let espera = null;
+  const dono = v._dono !== false;
+  const acesso = dono ? todos("editar") : acessoDe(v._acesso);
+  const acessoTxt = JSON.stringify(acesso);
+  const secs = SECOES.filter(s => acesso[s] !== "nenhum");
+  const comDesp = acesso.despesas !== "nenhum";
+  const est = { sec: {} };
+  let espera = null, avisouAcesso = false;
+
+  const acessoMudou = () => {
+    if (avisouAcesso) return;
+    avisouAcesso = true;
+    document.dispatchEvent(new CustomEvent("fb-acesso", { detail: { id } }));
+  };
+
   const tentar = () => {
     clearTimeout(espera);
-    if (!est.base || !est.sec || !est.desp || !est.base.exists()) return;
+    if (!est.base || !est.base.exists()) return;
+    if (secs.some(s => !est.sec[s]) || (comDesp && !est.desp)) return;
     // há alteração local ainda não enviada: espera terminar para não sobrescrevê-la
     if (pendentes.has(id) || gravando > 0) { espera = setTimeout(tentar, 1000); return; }
     const s = {};
-    est.sec.forEach(x => { s[x.id] = x.data(); });
-    const nv = montarViagem(id, est.base.data(), s, est.desp.docs);
+    secs.forEach(k => { s[k] = est.sec[k].exists() ? est.sec[k].data() : {}; });
+    const nv = montarViagem(id, est.base.data(), s, comDesp ? est.desp.docs : [], acesso, dono);
     const j = JSON.stringify(nv);
     if (j === ultimo.get(id)) return;
     const det = { viagem: nv, tratado: false };
     document.dispatchEvent(new CustomEvent("fb-remoto", { detail: det }));
     if (det.tratado) {
       ultimo.set(id, j);
-      existentes.set(id, new Set(est.desp.docs.map(x => x.id)));
+      salvos.set(id, pecas(nv));
     } else {
       espera = setTimeout(tentar, 1500);   // o app estava ocupado (você digitando): tenta de novo
     }
   };
-  const ouvir = (ref, chave) => onSnapshot(ref, snap => {
-    est[chave] = snap;
+
+  const ouvir = (ref, guardar) => onSnapshot(ref, snap => {
+    guardar(snap);
     if (!snap.metadata.hasPendingWrites) tentar();   // ignora o "eco" das gravações feitas aqui
-  }, () => {});
-  unsubs.push(
-    ouvir(doc(db, "viagens", id), "base"),
-    ouvir(collection(db, "viagens", id, "secoes"), "sec"),
-    ouvir(collection(db, "viagens", id, "despesas"), "desp")
-  );
+  }, acessoMudou);
+
+  unsubs.push(ouvir(doc(db, "viagens", id), snap => { est.base = snap; }));
+  secs.forEach(nome => unsubs.push(ouvir(doc(db, "viagens", id, "secoes", nome), snap => { est.sec[nome] = snap; })));
+  if (comDesp) unsubs.push(ouvir(collection(db, "viagens", id, "despesas"), snap => { est.desp = snap; }));
+  if (!dono) {
+    // se o dono mudar ou retirar as permissões desta pessoa, o app é avisado
+    unsubs.push(onSnapshot(doc(db, "viagens", id, "membros", emailLc()), snap => {
+      if (snap.metadata.hasPendingWrites) return;
+      const novo = snap.exists() ? JSON.stringify(acessoDe(snap.data().permissoes)) : "revogado";
+      if (novo !== acessoTxt) acessoMudou();
+    }, acessoMudou));
+  }
   unsubs.push(() => clearTimeout(espera));
 }
 
@@ -207,41 +282,66 @@ async function gravarViagem(v) {
   try { await gravarViagemInterno(v); } finally { gravando--; }
 }
 
+// Grava só os pedaços que mudaram e que esta pessoa pode editar
 async function gravarViagemInterno(v) {
   const user = auth.currentUser;
   if (!user) throw new Error("sem login");
   const id = String(v.id);
-  const dados = v.dados || {};
-  const basico = Object.assign({}, v); delete basico.dados;
-  const nova = !existentes.has(id);
-  const principal = limpar(basico, "viagem");
-  if (JSON.stringify(principal).length > 900000) throw new Error("imagem grande demais");
-  principal.config = limpar(dados.config || {}, "config");
-  principal.atualizadoEm = serverTimestamp();
-
+  const base = salvos.get(id);
+  const nova = !base;
+  const dono = nova || v._dono !== false;
+  const acesso = dono ? todos("editar") : acessoDe(v._acesso);
+  const pc = pecas(v);
+  const antes = base || { base: null, config: null, gastos: null, roteiro: null, aportes: null, cambio: null, desp: new Map() };
   const b = writeBatch(db);
+  let ops = 0;
+
   if (nova) {
+    if (pc.base.length > 900000) throw new Error("imagem grande demais");
+    const principal = JSON.parse(pc.base);
+    principal.config = JSON.parse(pc.config);
+    principal.atualizadoEm = serverTimestamp();
     principal.dono = user.uid;
-    principal.membrosEmails = [user.email];
-    b.set(doc(db, "viagens", id), principal);
-  } else {
-    b.update(doc(db, "viagens", id), principal);   // não mexe em dono nem em membrosEmails
+    principal.membrosEmails = [emailLc()];
+    b.set(doc(db, "viagens", id), principal); ops++;
+  } else if (dono) {
+    if (pc.base.length > 900000) throw new Error("imagem grande demais");
+    const campos = {};
+    if (pc.base !== antes.base) Object.assign(campos, JSON.parse(pc.base));
+    if (pc.config !== antes.config) campos.config = JSON.parse(pc.config);
+    if (Object.keys(campos).length) { campos.atualizadoEm = serverTimestamp(); b.update(doc(db, "viagens", id), campos); ops++; }
+  } else if (pc.config !== antes.config && algumEditar(acesso)) {
+    b.update(doc(db, "viagens", id), { config: JSON.parse(pc.config), atualizadoEm: serverTimestamp() }); ops++;
   }
-  b.set(doc(db, "viagens", id, "secoes", "gastos"),  limpar({ categorias: dados.categorias || [] }, "gastos"));
-  b.set(doc(db, "viagens", id, "secoes", "roteiro"), limpar(dados.roteiro || {}, "roteiro"));
-  b.set(doc(db, "viagens", id, "secoes", "aportes"), limpar({ aportes: dados.aportes || [] }, "aportes"));
-  b.set(doc(db, "viagens", id, "secoes", "cambio"),  limpar({ conversoes: dados.conversoes || [], carteiras: dados.carteiras || [] }, "cambio"));
 
-  const novosIds = new Set();
-  (dados.despesas || []).forEach((d, i) => {
-    const did = String(d.id !== undefined ? d.id : "d" + i).replace(/\//g, "_");
-    novosIds.add(did);
-    b.set(doc(db, "viagens", id, "despesas", did), Object.assign(limpar(d, "despesas[" + i + "]"), { _ordem: i }));
+  const gravouSec = {};
+  SECOES.forEach(s => {
+    if (nova || (acesso[s] === "editar" && pc[s] !== antes[s])) {
+      b.set(doc(db, "viagens", id, "secoes", s), JSON.parse(pc[s])); ops++; gravouSec[s] = true;
+    }
   });
-  (existentes.get(id) || new Set()).forEach(did => { if (!novosIds.has(did)) b.delete(doc(db, "viagens", id, "despesas", did)); });
-  if (novosIds.size > 450) throw new Error("despesas demais para gravar de uma vez");
 
-  const p = b.commit().then(() => { existentes.set(id, novosIds); });
+  const editaDesp = nova || acesso.despesas === "editar";
+  if (editaDesp) {
+    pc.desp.forEach((json, did) => {
+      if (nova || antes.desp.get(did) !== json) { b.set(doc(db, "viagens", id, "despesas", did), JSON.parse(json)); ops++; }
+    });
+    antes.desp.forEach((_, did) => {
+      if (!pc.desp.has(did)) { b.delete(doc(db, "viagens", id, "despesas", did)); ops++; }
+    });
+  }
+
+  if (!ops) return;
+  if (ops > 450) throw new Error("alterações demais de uma vez");
+
+  const novo = {
+    base: (nova || dono) ? pc.base : antes.base,
+    config: (nova || dono || algumEditar(acesso)) ? pc.config : antes.config,
+    desp: editaDesp ? pc.desp : antes.desp
+  };
+  SECOES.forEach(s => { novo[s] = gravouSec[s] ? pc[s] : antes[s]; });
+
+  const p = b.commit().then(() => { salvos.set(id, novo); });
   if (!navigator.onLine) { status("offline"); p.then(() => status("ok")).catch(e => status("erro", e.code || e.message)); return; }
   await p;
 }
@@ -251,14 +351,46 @@ async function excluir(v) {
   const id = String(v.id);
   pendentes.delete(id);
   parar();
+  let membros = [];
+  try { membros = (await getDocs(collection(db, "viagens", id, "membros"))).docs.map(x => x.id); } catch (e) { /* segue sem eles */ }
   const b = writeBatch(db);
   SECOES.forEach(s => b.delete(doc(db, "viagens", id, "secoes", s)));
-  const ids = new Set(existentes.get(id) || []);
-  ((v.dados || {}).despesas || []).forEach((d, i) => ids.add(String(d.id !== undefined ? d.id : "d" + i).replace(/\//g, "_")));
+  const ids = new Set((salvos.get(id) || { desp: new Map() }).desp.keys());
+  ((v.dados || {}).despesas || []).forEach((d, i) => ids.add(idDesp(d, i)));
   ids.forEach(did => b.delete(doc(db, "viagens", id, "despesas", did)));
+  membros.forEach(m => b.delete(doc(db, "viagens", id, "membros", m)));
   b.delete(doc(db, "viagens", id));
-  try { await b.commit(); existentes.delete(id); status("ok"); }
+  try { await b.commit(); salvos.delete(id); status("ok"); }
   catch (e) { status("erro", e.code || e.message); }
+}
+
+// ---- Compartilhar (só o dono) ----
+async function listarMembros(v) {
+  const snap = await getDocs(collection(db, "viagens", String(v.id), "membros"));
+  return snap.docs.map(x => ({ email: x.id, permissoes: acessoDe(x.data().permissoes) }))
+    .sort((a, c) => a.email.localeCompare(c.email));
+}
+
+async function salvarMembro(v, email, permissoes) {
+  if (!navigator.onLine) throw new Error("sem internet");
+  email = String(email).trim().toLowerCase();
+  const id = String(v.id);
+  const perm = {};
+  PERMS.forEach(p => { perm[p] = NIVEIS.includes(permissoes[p]) ? permissoes[p] : "nenhum"; });
+  const b = writeBatch(db);
+  b.set(doc(db, "viagens", id, "membros", email), { email, permissoes: perm, atualizadoEm: serverTimestamp() });
+  b.update(doc(db, "viagens", id), { membrosEmails: arrayUnion(email), atualizadoEm: serverTimestamp() });
+  await b.commit();
+}
+
+async function removerMembro(v, email) {
+  if (!navigator.onLine) throw new Error("sem internet");
+  email = String(email).trim().toLowerCase();
+  const id = String(v.id);
+  const b = writeBatch(db);
+  b.delete(doc(db, "viagens", id, "membros", email));
+  b.update(doc(db, "viagens", id), { membrosEmails: arrayRemove(email), atualizadoEm: serverTimestamp() });
+  await b.commit();
 }
 
 // ---- Reage ao login / logout ----
