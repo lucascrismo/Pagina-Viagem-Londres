@@ -567,7 +567,8 @@ function gastos(){
     </section>`).join("");
 }
 
-function tudo(){ salvar(); resumo(); gastos(); roteiro(); aportes(); dolar(); despesas(); }
+function redesenhar(){ resumo(); gastos(); roteiro(); aportes(); dolar(); despesas(); }
+function tudo(){ salvar(); redesenhar(); }
 
 function abas(a){
   ["resumo","gastos","roteiro","aportes","cambio","despesas","dados"].forEach(x => { $(x).hidden = x!==a; });
@@ -731,7 +732,9 @@ function emblema(v, n){
 }
 
 function home(){
+  const veioDeViagem = !!viagem;
   salvar(true); viagem = null;
+  if (window.fb && window.fb.parar) window.fb.parar();
   $("viagem").hidden = true; $("home").hidden = false; document.title = "Minhas viagens";
   const st = window.fb ? window.fb.estado : "iniciando";
   if (st !== "ok") {
@@ -750,6 +753,7 @@ function home(){
       ${loja.viagens.map(v => `<button class="vcard" data-v="${v.id}">${emblema(v, contagem(v.saida))}<b>${esc(v.nome)}</b><small>${esc(v.destino)} · ${fmt(v.saida)}</small></button>`).join("")}
       <button class="vcard novo" data-nv="1"><span style="font-size:3rem">＋</span><b>Nova viagem</b></button>
     </div>`;
+  if (veioDeViagem && window.fb && window.fb.recarregar) window.fb.recarregar();
 }
 
 function abrirViagem(id){
@@ -758,6 +762,7 @@ function abrirViagem(id){
   $("home").hidden = true; $("viagem").hidden = false; document.title = viagem.nome;
   $("h1").textContent = viagem.nome; $("sub").textContent = txtDias(contagem(viagem.saida));
   abas("resumo"); tudo(); conversor(); buscar(); despForm(); despAuto(false);
+  if (window.fb && window.fb.observar) window.fb.observar(viagem);
 }
 
 let editV = null, dvImg = null;
@@ -813,5 +818,20 @@ $("dv_exc").onclick = () => {
   $("dv").close(); home();
 };
 
+// Mudança feita em outro aparelho na viagem aberta: aplica sem atrapalhar quem está digitando
+document.addEventListener("fb-remoto", e => {
+  const nv = e.detail.viagem;
+  if (!viagem || viagem.id !== nv.id) { e.detail.tratado = true; return; }
+  const ae = document.activeElement;
+  const ocupado = ["dv","di","dy","dlg"].some(i => $(i).open) ||
+    (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && $("viagem").contains(ae));
+  if (ocupado) return;   // o firebase.js tenta de novo em instantes
+  Object.assign(viagem, nv); estado = viagem.dados; norm();
+  $("h1").textContent = viagem.nome; $("sub").textContent = txtDias(contagem(viagem.saida));
+  redesenhar();
+  e.detail.tratado = true;
+});
+// Lista de viagens atualizada ao voltar para a tela inicial
+document.addEventListener("fb-lista", () => { if (viagem || $("dv").open) return; loja = window.fb.loja; home(); });
 document.addEventListener("fb-estado", () => { loja = (window.fb && window.fb.loja) || {viagens: []}; viagem = null; home(); });
 home();
