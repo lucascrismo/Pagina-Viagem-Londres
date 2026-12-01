@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Minhas viagens</title>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <div class="w">
@@ -92,6 +92,7 @@
   <div id="di_passes"></div>
   <label>Reserva<select id="di_res"><option value="">Sem reserva necessária</option><option value="pend">Falta reservar (à parte)</option><option value="passe">Falta reservar (dentro do passe)</option><option value="ok">Reservado, tudo certo</option></select></label>
   <label>Observação (links viram botões)<textarea id="di_obs" rows="3"></textarea></label>
+  <div id="di_secreto_box"><label class="chk"><input type="checkbox" id="di_secreto"> 🔒 Item secreto (só eu vejo)</label><p class="vazio">Fica visível só para você, em qualquer aparelho em que entrar. Se desmarcar depois, passa a ser visto por quem tem acesso a esta seção.</p></div>
   <div class="acoes"><button class="btn" id="di_sal">Salvar</button><button class="btn sec" id="di_can">Cancelar</button><button class="btn perigo" id="di_exc">Excluir</button></div>
 </dialog>
 
@@ -111,6 +112,7 @@
   <label>Total fixo em R$ (opcional, substitui o cálculo)<input id="f_fixo" type="number" step="any" inputmode="decimal"></label>
   <label>Observação<input id="f_obs"></label>
   <label>Status<select id="f_pago"><option value="0">Pendente</option><option value="1">Pago</option></select></label>
+  <div id="f_secreto_box"><label class="chk"><input type="checkbox" id="f_secreto"> 🔒 Item secreto (só eu vejo)</label><p class="vazio">Fica visível só para você, em qualquer aparelho em que entrar. Se desmarcar depois, passa a ser visto por quem tem acesso a esta seção.</p></div>
   <div class="acoes">
     <button class="btn" id="sal">Salvar</button>
     <button class="btn sec" id="can">Cancelar</button>
@@ -118,7 +120,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=17"></script>
-<script type="module" src="firebase.js?v=6"></script>
+<script src="app.js?v=18"></script>
+<script type="module" src="firebase.js?v=7"></script>
 </body>
 </html>

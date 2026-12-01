@@ -149,3 +149,7 @@ body.tela-home::after{content:"";position:fixed;inset:0;z-index:0;background:lin
 .ro [data-st],.ro [data-pc],.ro [data-ed],.ro [data-ritem],.ro [data-rpx]{pointer-events:none}
 #dc{width:min(94vw,520px)}
 #dc .cart .cfg{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+
+/* caixa de seleção "item secreto" dentro das janelas */
+dialog .chk{cursor:pointer}
+dialog .chk input{width:auto;margin:0;padding:0}

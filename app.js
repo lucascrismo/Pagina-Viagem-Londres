@@ -149,10 +149,13 @@ function resumo(){
     return;
   }
   const caixa = ok("gastos") && ok("aportes") && ok("cambio");
+  const nSecretos = (estado.categorias || []).reduce((n, k) => n + (k.itens || []).filter(i => i.secreto).length, 0);
+  const avisoSecreto = ok("gastos") && nSecretos ? `<p class="vazio" style="margin:0 0 12px">🔒 Os totais incluem ${nSecretos} ${nSecretos === 1 ? "item secreto" : "itens secretos"} que só você vê. Para as outras pessoas, os valores não incluem.</p>` : "";
   const c=calc(), g=c.g, pc=c.T?Math.round(c.P/c.T*100):0;
   const mm = v => c.meses ? R(v) : "—", dd = viagem ? contagem(viagem.saida) : 0;
   $("resumo").innerHTML =
    `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "dias para a saída" : dd === 1 ? "dia para a saída" : "Boa viagem!"}</span></div>${ok("gastos") ? anel(pc) : ""}</div>
+    ${avisoSecreto}
     ${ok("gastos") ? `<div class="cards">
       <div class="card"><small>Total estimado</small><b>${R(c.T)}</b></div>
       <div class="card k-ok"><small>Já pago</small><b>${R(c.P)}</b></div>
@@ -476,7 +479,7 @@ function roteiro(){
       <div class="resdia"><span class="pill">📍 ${d.itens.length} ${d.itens.length === 1 ? "parada" : "paradas"}</span>${pe ? `<span class="pill">🎟 ${nPass} no passe</span>` : ""}<span class="pill">💷 ${L(aParte)}${pe ? " à parte" : ""}</span></div>
       ${ord.length ? ord.map((i,k) => `<div class="par"><div class="trilha"><div class="pin ${i.res ? "r-" + i.res : "r-0"}">${k+1}</div>${k < ord.length-1 ? `<div class="linha"></div>` : ""}</div>
         <div class="pcard"><div>
-          <button class="nome" data-ritem="${d.id}|${i.id}"><span class="hora">${esc(i.hora||"")}</span>${esc(i.nome)}</button>
+          <button class="nome" data-ritem="${d.id}|${i.id}"><span class="hora">${esc(i.hora||"")}</span>${i.secreto ? "🔒 " : ""}${esc(i.nome)}</button>
           <div class="chips">${i.res ? `<span class="chip rs-${i.res}">${RES[i.res]}</span>` : ""}${chipsDe(i).map(p => `<button class="chip ${inc(i,p) ? "ok" : ""}" data-pc="${d.id}|${i.id}|${p.id}">${esc(p.nome)} ${inc(i,p) ? "☑" : "☐"}</button>`).join("")}</div>
           ${i.duracao || i.obs ? `<small class="vazio" style="display:block;margin-top:4px">${esc(i.duracao||"")}${i.duracao && i.obs ? " · " : ""}${lk(i.obs||"")}</small>` : ""}</div>
           <span class="preco">${+i.preco <= 0 ? "Gratuito" : pe && inc(i,pe) ? "no passe" : L(tot(i))}</span></div></div>`).join("") : `<p class="vazio">Nenhuma parada neste dia.</p>`}
@@ -526,6 +529,8 @@ function abrirItem(did, iid){
         return `<label>${esc(p.nome)}<select data-pid="${p.id}"><option value="">Não se aplica</option><option value="1" ${v === "1" ? "selected" : ""}>Incluso no passe</option><option value="0" ${v === "0" ? "selected" : ""}>Não incluso</option></select></label>`; }).join("")
     : `<p class="vazio">Cadastre um passe no quadro de passes para marcar a inclusão.</p>`;
   $("di_res").value = it ? (it.res || "") : "";
+  $("di_secreto").checked = !!(it && it.secreto);
+  $("di_secreto_box").hidden = !!(it && !it.secreto);
   $("di_exc").hidden = !it; $("di").showModal();
 }
 $("di_sal").onclick = () => {
@@ -533,6 +538,7 @@ $("di_sal").onclick = () => {
   const it = ri.it || {id:"r" + Date.now()}, pass = {};
   $("di_passes").querySelectorAll("select").forEach(c => { if (c.value !== "") pass[c.dataset.pid] = c.value === "1"; });
   Object.assign(it, {hora:$("di_hora").value.trim(), nome, duracao:$("di_dur").value.trim(), preco:+$("di_preco").value || 0, obs:$("di_obs").value.trim(), pass, res:$("di_res").value});
+  if ($("di_secreto").checked) it.secreto = true; else delete it.secreto;
   if (!ri.it) ri.d.itens.push(it);
   $("di").close(); tudo();
 };
@@ -582,7 +588,7 @@ function gastos(){
       <div class="topo"><h2>${esc(c.nome)}</h2><b>${R(soma(c))}</b></div>${barra(soma(c,true), soma(c))}<small class="vazio" style="display:block;margin-top:4px">Pago ${R(soma(c,true))} · Pendente ${R(soma(c,false))}</small>
       ${c.itens.length ? c.itens.map(i =>
         `<div class="item">
-          <button class="nome" data-ed="${c.id}|${i.id}">${esc(i.nome)}<small>${esc(i.obs)}</small></button>
+          <button class="nome" data-ed="${c.id}|${i.id}">${i.secreto ? "🔒 " : ""}${esc(i.nome)}<small>${esc(i.obs)}</small></button>
           <span>${R(total(i))}</span>
           <button class="st ${i.pago?"pago":""}" data-st="${c.id}|${i.id}">${i.pago?"Pago":"Pendente"}</button>
         </div>`).join("") : `<p class="vazio">Nenhum item ainda.</p>`}
@@ -613,6 +619,8 @@ function abrir(cid, iid){
   $("f_fixo").value = it && it.totalFixo!=null ? it.totalFixo : "";
   $("f_obs").value = it ? (it.obs||"") : "";
   $("f_pago").value = it && it.pago ? "1" : "0";
+  $("f_secreto").checked = !!(it && it.secreto);
+  $("f_secreto_box").hidden = !!(it && !it.secreto);   // item já compartilhado não vira secreto
   $("exc").hidden = !it;
   $("dlg").showModal();
 }
@@ -671,6 +679,7 @@ $("sal").onclick = () => {
   Object.assign(it, {nome:n, qtd:+$("f_qtd").value||0, valor:+$("f_valor").value||0, pax:+$("f_pax").value||1, obs:$("f_obs").value.trim(), pago:$("f_pago").value==="1"});
   const f = $("f_fixo").value;
   if (f!=="") it.totalFixo = +f; else delete it.totalFixo;
+  if ($("f_secreto").checked) it.secreto = true; else delete it.secreto;
   if (!edit.it) edit.c.itens.push(it);
   $("dlg").close(); tudo();
 };
