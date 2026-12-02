@@ -153,3 +153,30 @@ body.tela-home::after{content:"";position:fixed;inset:0;z-index:0;background:lin
 /* caixa de seleção "item secreto" dentro das janelas */
 dialog .chk{cursor:pointer}
 dialog .chk input{width:auto;margin:0;padding:0}
+
+/* ---- Visual novo: Aportes, Câmbio, Despesas e Dados ---- */
+.hero.md b{font-size:2.3rem}
+.hero small{display:block;opacity:.92}
+.hero .lado{text-align:right;flex:none}
+.hero .lado b{font-size:1.5rem}
+.tit{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mes{border:1px solid var(--borda);border-radius:14px;padding:10px 12px;margin-top:10px;background:var(--cartao)}
+.mes.atual{border-color:var(--azul);box-shadow:0 0 0 2px color-mix(in srgb,var(--azul) 18%,transparent)}
+.mes.passado{background:color-mix(in srgb,var(--verde) 7%,var(--cartao))}
+.mes .topo{margin-bottom:4px;align-items:center}
+.mes .cfg{margin:0;grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+.mes .cfg input{text-align:right}
+.wal{display:flex;gap:12px;align-items:flex-start}
+.av{width:42px;height:42px;border-radius:50%;background:var(--azul);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.wal-c{flex:1;min-width:0}
+.compra{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--borda)}
+.lista-c .compra:first-child{border-top:0}
+.compra .dir{display:flex;align-items:center;gap:8px;text-align:right;white-space:nowrap}
+.resbox{background:color-mix(in srgb,var(--azul) 10%,var(--cartao));border-radius:14px;padding:12px 14px;margin-top:12px}
+.cat{margin-top:12px}
+.dia-h{display:flex;justify-content:space-between;margin:14px 0 2px;color:var(--suave);font-size:.85rem;font-weight:600}
+.perigo-card{border-color:color-mix(in srgb,var(--vermelho) 45%,var(--borda))}
+.dados-lin{display:flex;gap:12px;align-items:flex-start}
+.dados-lin .ico{font-size:1.6rem;line-height:1.2}
+#ap_anel{flex:none;display:flex}
+.hero>div:first-child{min-width:0}

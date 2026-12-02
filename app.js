@@ -187,29 +187,36 @@ function resumo(){
 }
 
 function aportes(){
-  const g = estado.config;
-  const campo = (a,i) => `<td><input type="number" step="any" inputmode="decimal" data-ap="${a.id}|${i}" value="${a.v[i] || ""}"></td>`;
+  const g = estado.config, mA = mesAtual(), c = calc();
+  const ar = estado.aportes.reduce((x,a) => x+totA(a), 0), meta = c.T, pc = meta ? Math.min(100, Math.round(ar/meta*100)) : 0;
+  const mes = a => {
+    const st = a.mes === mA ? "atual" : (ehMes(a.mes) && a.mes < mA ? "passado" : "futuro");
+    const chip = st === "atual" ? `<span class="chip ok">Mês atual</span>` : (st === "futuro" && !totA(a) ? `<span class="chip">a juntar</span>` : "");
+    return `<div class="mes ${st}"><div class="topo"><span class="tit"><b>${esc(rm(a))}</b>${chip}</span><b class="mtot" id="at_${a.id}">${R(totA(a))}</b></div>
+      <div class="cfg">${g.nomes.map((n,i) => `<label>${esc(n)}<input type="number" step="any" inputmode="decimal" data-ap="${a.id}|${i}" value="${a.v[i] || ""}" placeholder="0"></label>`).join("")}</div></div>`;
+  };
   $("aportes").innerHTML =
-   `<div class="card"><h2>Período e pessoas</h2>
+   `<div class="hero md"><div><small>💰 Total arrecadado</small><b id="tt">${R(ar)}</b><small id="ap_pct">${meta ? pc + "% do custo estimado de " + R(meta) : "soma dos aportes de todas as pessoas"}</small></div><span id="ap_anel">${meta ? anel(pc) : ""}</span></div>
+    <div class="cards">${g.nomes.map((n,i) => `<div class="card"><small>${esc(n)}</small><b id="tc_${i}"></b></div>`).join("")}</div>
+    <div class="card"><h2>📅 Aportes mensais</h2>
+      <p class="vazio">Informe quanto cada pessoa depositou em cada mês. Editar um mês não altera os outros. Meses a partir do mês atual, ainda sem valor, contam como meses restantes.</p>
+      ${estado.aportes.map(mes).join("")}</div>
+    <details class="card"><summary><b>⚙️ Período e pessoas</b></summary>
       <div class="cfg">
         <label>Primeiro mês<input type="month" data-cp="inicio" value="${g.inicio}"></label>
         <label>Último mês<input type="month" data-cp="fim" value="${g.fim}"></label>
         <label>Número de pessoas<input type="number" min="1" max="10" step="1" inputmode="numeric" data-cfg="pessoas" value="${g.pessoas}"></label>
       </div>
       <div class="cfg">${g.nomes.map((n,i) => `<label>Nome da pessoa ${i+1}<input data-nome="${i}" value="${esc(n)}"></label>`).join("")}</div>
-      <p class="vazio">Cada mês do período vira uma linha e cada pessoa vira uma coluna. Se você encurtar o período, meses que já têm valor não são apagados.</p></div>
-    <div class="card"><h2>Aportes mensais</h2>
-      <p class="vazio">Informe quanto cada pessoa depositou em cada mês. Editar um mês não altera os outros. Meses a partir do mês atual, ainda sem valor, contam como meses restantes.</p>
-      <div style="overflow-x:auto"><table class="ap">
-        <tr><th>Mês</th>${g.nomes.map(n => `<th>${esc(n)} (R$)</th>`).join("")}<th>Total</th></tr>
-        ${estado.aportes.map(a => `<tr><td>${esc(rm(a))}</td>${g.nomes.map((n,i) => campo(a,i)).join("")}<td id="at_${a.id}">${R(totA(a))}</td></tr>`).join("")}
-        <tr><td><b>Total</b></td>${g.nomes.map((n,i) => `<td id="tc_${i}"></td>`).join("")}<td id="tt"></td></tr>
-      </table></div></div>`;
+      <p class="vazio">Cada mês do período vira um cartão e cada pessoa vira um campo. Se você encurtar o período, meses que já têm valor não são apagados.</p></details>`;
   aportesTotais();
 }
 function aportesTotais(){
-  estado.config.nomes.forEach((n,i) => { $("tc_"+i).textContent = R(estado.aportes.reduce((x,a) => x+(+a.v[i]||0), 0)); });
-  $("tt").textContent = R(estado.aportes.reduce((x,a) => x+totA(a), 0));
+  estado.config.nomes.forEach((n,i) => { const e = $("tc_"+i); if (e) e.textContent = R(estado.aportes.reduce((x,a) => x+(+a.v[i]||0), 0)); });
+  const ar = estado.aportes.reduce((x,a) => x+totA(a), 0), meta = calc().T, pc = meta ? Math.min(100, Math.round(ar/meta*100)) : 0;
+  if ($("tt")) $("tt").textContent = R(ar);
+  if ($("ap_pct")) $("ap_pct").textContent = meta ? pc + "% do custo estimado de " + R(meta) : "soma dos aportes de todas as pessoas";
+  if ($("ap_anel")) $("ap_anel").innerHTML = meta ? anel(pc) : "";
 }
 
 const fmt = d => d ? d.split("-").reverse().join("/") : "—";
@@ -231,20 +238,23 @@ function dolar(){
   const optsW = estado.carteiras.map(w => `<option value="${w.id}">${esc(w.nome)}</option>`).join("");
   const totU = cv.reduce((x,v) => x+v.usd, 0), totR = cv.reduce((x,v) => x+v.usd*v.cotacao, 0), med = totU ? totR/totU : 0;
   const hoje = new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+  const ini = n => esc(String(n || "?").trim().charAt(0).toUpperCase());
+  $("dolar_a").innerHTML =
+   `<div class="hero md"><div><small>💵 Saldo em dólar</small><b>${U(c.usdTot)}</b><small>${g.cotacao > 0 ? "≈ " + R(c.usdTot*g.cotacao) + " na cotação de " + R(g.cotacao) : "defina a cotação no Resumo"}</small></div><div class="lado"><small>Cotação média</small><b>${R(med)}</b><small>${cv.length} ${cv.length === 1 ? "compra" : "compras"}</small></div></div>
+    <div class="cards"><div class="card"><small>Total comprado</small><b>${U(totU)}</b></div><div class="card k-ok"><small>Total em reais</small><b>${R(totR)}</b></div></div>`;
   $("dolar").innerHTML =
-   `<div class="card"><h2>Carteiras em dólar</h2>
-      ${estado.carteiras.map(w => `<div class="cart"><div class="cfg">
+   `<div class="card"><h2>👛 Carteiras em dólar</h2>
+      ${estado.carteiras.map(w => `<div class="cart wal"><div class="av">${ini(w.nome)}</div><div class="wal-c"><div class="cfg">
         <label>Carteira<input data-cw="${w.id}|nome" value="${esc(w.nome)}"></label>
-        <label>Saldo base (US$)<input type="number" step="any" inputmode="decimal" data-cw="${w.id}|usd" value="${w.usd}"></label>
-        <label>Saldo com compras<input value="${U(saldoW(w))}" disabled></label></div>
-        <button class="st" data-wdel="${w.id}">Excluir carteira</button></div>`).join("")}
-      <table><tr><td>Total em todas as carteiras</td><td><b>${U(c.usdTot)}</b></td></tr></table>
+        <label>Saldo base (US$)<input type="number" step="any" inputmode="decimal" data-cw="${w.id}|usd" value="${w.usd}"></label></div>
+        <div class="topo" style="margin-top:8px"><span class="vazio">Saldo com compras</span><b>${U(saldoW(w))}</b></div>
+        <button class="st" data-wdel="${w.id}" style="margin-top:8px">Excluir carteira</button></div></div>`).join("")}
       <button class="add" data-wadd="1">+ Adicionar carteira</button>
       <p class="vazio">O saldo base já inclui as compras marcadas como "no saldo". Só as compras novas alteram o dólar e o caixa em reais.</p>
       <details><summary class="vazio">Avançado: ajuste de conciliação</summary>
         <div class="cfg"><label>Ajuste (R$)<input type="number" step="any" inputmode="decimal" data-cfg="ajuste" value="${g.ajuste}"></label></div>
         <p class="vazio">Pequena diferença entre o dólar que saiu do caixa e o que foi pago no cartão em dólar. Serve só para o saldo em caixa bater com a planilha antiga. Pode ficar como está.</p></details></div>
-    <div class="card"><h2>Registrar compra de dólar</h2>
+    <div class="card"><h2>🛒 Registrar compra de dólar</h2>
       <div class="cfg">
         <label>Data<input type="date" id="cv_data" value="${hoje}"></label>
         <label>Quantidade (US$)<input type="number" step="any" inputmode="decimal" id="cv_usd"></label>
@@ -253,17 +263,12 @@ function dolar(){
       </div>
       <label class="chk"><input type="checkbox" id="cv_caixa" checked> Pago com o saldo em reais (desconta do caixa)</label>
       <div class="acoes"><button class="btn" id="cv_add">Registrar compra</button></div></div>
-    <div class="card"><h2>Compras registradas</h2>
-      ${cv.length ? `<div style="overflow-x:auto"><table>
-        <tr><th>Data</th><th>Carteira</th><th>US$</th><th>Cotação</th><th>R$</th><th></th></tr>
-        ${cv.map(x => `<tr><td>${fmt(x.data)}${x.base ? ` <small class="vazio">(no saldo)</small>` : ""}</td><td>${esc(nomeW(x.carteira))}</td><td>${U(x.usd)}</td><td>${R(x.cotacao)}</td><td>${R(x.usd*x.cotacao)}</td><td><button class="st" data-dc="${x.id}" aria-label="Excluir compra">✕</button></td></tr>`).join("")}
-      </table></div>
-      <table>
-        <tr><td>Total comprado</td><td>${U(totU)}</td></tr>
-        <tr><td>Total em reais</td><td>${R(totR)}</td></tr>
-        <tr><td>Cotação média</td><td><b>${R(med)}</b></td></tr>
-      </table>` : `<p class="vazio">Nenhuma compra registrada.</p>`}</div>
-    <div class="card"><h2>Cotação de cada compra</h2>${grafico(cv)}</div>`;
+    <div class="card"><h2>🧾 Compras registradas</h2>
+      ${cv.length ? `<div class="lista-c">${cv.map(x => `<div class="compra"><div><b>${U(x.usd)}</b> <small class="vazio">a ${R(x.cotacao)}</small>
+          <small class="vazio" style="display:block">${x.base ? "No saldo inicial" : fmt(x.data)} · ${esc(nomeW(x.carteira))}</small></div>
+          <div class="dir"><b>${R(x.usd*x.cotacao)}</b><button class="st" data-dc="${x.id}" aria-label="Excluir compra">✕</button></div></div>`).join("")}</div>`
+        : `<p class="vazio">Nenhuma compra registrada.</p>`}</div>
+    <div class="card"><h2>📈 Cotação de cada compra</h2>${grafico(cv)}</div>`;
 }
 
 function addCv(){
@@ -282,15 +287,15 @@ const lerCache = () => { try { return JSON.parse(localStorage.getItem(CK)) || {}
 function conversor(){
   const op = v => MOEDAS.map(m => `<option ${m===v?"selected":""}>${m}</option>`).join("");
   $("conv").innerHTML =
-   `<div class="card"><h2>Conversor de moedas</h2>
+   `<div class="card"><h2>💱 Conversor de moedas</h2>
       <div class="cfg">
         <label>Valor<input type="number" step="any" inputmode="decimal" id="cb_val" value="${cb.valor}"></label>
         <label>De<select id="cb_de">${op(cb.de)}</select></label>
         <label>Para<select id="cb_para">${op(cb.para)}</select></label>
       </div>
       <div class="acoes"><button class="btn sec" id="cb_troca">⇄ Inverter</button><button class="btn sec" id="cb_atu">Atualizar cotação</button></div>
-      <p id="cb_res" style="font-size:1.3rem;margin:14px 0 4px"></p>
-      <p id="cb_info" class="vazio"></p>
+      <div class="resbox"><p id="cb_res" style="font-size:1.4rem;margin:0 0 4px"></p>
+      <p id="cb_info" class="vazio" style="margin:0"></p></div>
       <label style="display:block;margin-top:12px;font-size:.85rem;color:var(--suave)">Cotação manual (opcional, ex.: a da Nomad)<input class="man" type="number" step="any" inputmode="decimal" id="cb_man" value="${cb.manual}"></label>
     </div>`;
   conversorRes();
@@ -357,7 +362,7 @@ async function obterTaxa(de, para){
 function despForm(){
   const hoje = new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
   $("dp_form").innerHTML =
-   `<div class="card"><h2>Registrar despesa</h2>
+   `<div class="card"><h2>➕ Registrar despesa</h2>
       <div class="cfg">
         <label>Data<input type="date" id="dp_data" value="${hoje}"></label>
         <label>Categoria<select id="dp_cat">${DCATS.map(k => `<option>${k}</option>`).join("")}</select></label>
@@ -371,7 +376,7 @@ function despForm(){
         <label>Cotação US$ → R$<input type="number" step="any" inputmode="decimal" id="dp_tb"></label>
       </div>
       <p id="dp_info" class="vazio"></p>
-      <p id="dp_prev" style="font-size:1.2rem;margin:10px 0"></p>
+      <div class="resbox"><p id="dp_prev" style="font-size:1.2rem;margin:0"></p></div>
       <div class="acoes"><button class="btn" id="dp_add">Registrar despesa</button><button class="btn sec" id="dp_auto">Usar cotações automáticas</button></div>
     </div>`;
 }
@@ -409,6 +414,7 @@ function addDesp(){
   $("dp_val").value = ""; $("dp_desc").value = ""; despPrev(); tudo();
 }
 
+const EMO_D = {"Alimentação":"🍽️","Transporte":"🚌","Compras em geral":"🛍️"};
 function despesas(){
   const sc = $("dp_cart");
   if (sc) { const v = sc.value; sc.innerHTML = estado.carteiras.map(w => `<option value="${w.id}">${esc(w.nome)}</option>`).join(""); sc.value = estado.carteiras.some(w => w.id === v) ? v : estado.carteiras[0].id; }
@@ -416,23 +422,20 @@ function despesas(){
   const soma2 = (l,k) => l.reduce((x,d) => x+d[k], 0);
   const totU = soma2(dsp,"usd"), totB = soma2(dsp,"brl"), rest = c.usdTot - totU;
   const ord = [...dsp].sort((a,b) => (b.data||"").localeCompare(a.data||"") || b.id.localeCompare(a.id));
+  const grupos = [];
+  ord.forEach(d => { const k = d.data || ""; let g = grupos.find(x => x.k === k); if (!g) { g = {k, l: []}; grupos.push(g); } g.l.push(d); });
+  $("dp_topo").innerHTML =
+   `<div class="hero md"><div><small>💵 Dólar restante</small><b>${U(rest)}</b><small>${cot > 0 ? "≈ " + R(rest*cot) : "defina a cotação no Resumo"}</small></div><div class="lado"><small>Gasto na viagem</small><b>${R(totB)}</b><small>${U(totU)}</small></div></div>
+    ${estado.carteiras.length > 1 ? `<div class="cards">${estado.carteiras.map(w => `<div class="card"><small>Carteira ${esc(w.nome)}</small><b>${U(saldoW(w,true))}</b>${cot > 0 ? `<small>≈ ${R(saldoW(w,true)*cot)}</small>` : ""}</div>`).join("")}</div>` : ""}`;
   $("dp_lista").innerHTML =
-   `<div class="card"><h2>Saldo em dólar restante</h2><table>
-      <tr><td>Saldo em dólar (aba Câmbio)</td><td>${U(c.usdTot)}</td></tr>
-      <tr><td>(−) Despesas na viagem</td><td>${U(totU)} · ${R(totB)}</td></tr>
-      <tr><td>Restante</td><td><b>${U(rest)}</b>${cot>0 ? ` · ${R(rest*cot)}` : ""}</td></tr>
-      ${estado.carteiras.length > 1 ? estado.carteiras.map(w => `<tr><td>Carteira ${esc(w.nome)}</td><td>${U(saldoW(w,true))}${cot>0 ? " · " + R(saldoW(w,true)*cot) : ""}</td></tr>`).join("") : ""}
-    </table></div>
-    <div class="card"><h2>Por categoria</h2><table>
-      <tr><th>Categoria</th><th>US$</th><th>R$</th></tr>
-      ${DCATS.map(k => { const l = dsp.filter(d => d.cat===k); return `<tr><td>${k}</td><td>${U(soma2(l,"usd"))}</td><td>${R(soma2(l,"brl"))}</td></tr>`; }).join("")}
-      <tr><td><b>Total</b></td><td><b>${U(totU)}</b></td><td><b>${R(totB)}</b></td></tr>
-    </table></div>
-    <div class="card"><h2>Despesas lançadas</h2>
-      ${ord.length ? ord.map(d => `<div class="item" style="grid-template-columns:1fr auto">
-        <div>${esc(d.desc || d.cat)}<small class="vazio" style="display:block">${fmt(d.data).slice(0,5)} · ${esc(d.cat)}${estado.carteiras.length > 1 ? " · " + esc(nomeW(d.carteira)) : ""}${d.manual ? " · cotação manual" : ""}</small>
-          <b>${M(d.valor,d.moeda)}</b> → ${U(d.usd)} → <b>${R(d.brl)}</b></div>
-        <button class="st" data-dd="${d.id}" aria-label="Excluir despesa">✕</button></div>`).join("") : `<p class="vazio">Nenhuma despesa lançada.</p>`}
+   `<div class="card"><h2>🗂️ Por categoria</h2>
+      ${DCATS.map(k => { const l = dsp.filter(d => d.cat===k), t = soma2(l,"usd"); return `<div class="cat"><div class="topo"><span>${EMO_D[k] || ""} ${k}</span><b>${R(soma2(l,"brl"))}</b></div>${barra(t, totU)}<small class="vazio">${U(t)}</small></div>`; }).join("")}
+    </div>
+    <div class="card"><h2>🧾 Despesas lançadas</h2>
+      ${grupos.length ? grupos.map(g => `<div class="dia-h"><span>${g.k ? fmt(g.k) : "Sem data"}</span><span>${R(soma2(g.l,"brl"))}</span></div><div class="lista-c">${g.l.map(d => `<div class="compra"><div>${EMO_D[d.cat] || ""} ${esc(d.desc || d.cat)}
+          <small class="vazio" style="display:block">${esc(d.cat)}${estado.carteiras.length > 1 ? " · " + esc(nomeW(d.carteira)) : ""}${d.manual ? " · cotação manual" : ""}</small>
+          <small class="vazio" style="display:block">${M(d.valor,d.moeda)} → ${U(d.usd)}</small></div>
+          <div class="dir"><b>${R(d.brl)}</b><button class="st" data-dd="${d.id}" aria-label="Excluir despesa">✕</button></div></div>`).join("")}</div>`).join("") : `<p class="vazio">Nenhuma despesa lançada.</p>`}
     </div>`;
 }
 

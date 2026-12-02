@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Minhas viagens</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div class="w">
@@ -34,19 +34,25 @@
     <div id="gastos" hidden></div>
     <div id="roteiro" hidden></div>
     <div id="aportes" hidden></div>
-    <div id="cambio" hidden><div id="conv"></div><div id="dolar"></div></div>
-    <div id="despesas" hidden><div id="dp_form"></div><div id="dp_lista"></div></div>
+    <div id="cambio" hidden><div id="dolar_a"></div><div id="conv"></div><div id="dolar"></div></div>
+    <div id="despesas" hidden><div id="dp_topo"></div><div id="dp_form"></div><div id="dp_lista"></div></div>
     <div id="dados" hidden>
-      <div class="card">
-        <h2>Backup e importação desta viagem</h2>
-        <p class="vazio">Os dados ficam guardados neste navegador. Exporte um backup de vez em quando e use Importar para carregar os dados em outro aparelho.</p>
+      <div class="card"><div class="dados-lin"><span class="ico">☁️</span><div>
+        <h2>Seus dados estão na nuvem</h2>
+        <p class="vazio">Tudo o que você altera é salvo na sua conta Google e sincronizado entre os aparelhos. Para ver a viagem em outro aparelho, basta entrar com o mesmo login. Não é preciso importar nada.</p></div></div></div>
+      <div class="card"><div class="dados-lin"><span class="ico">💾</span><div>
+        <h2>Backup em arquivo</h2>
+        <p class="vazio">Guarde uma cópia desta viagem em um arquivo .json no seu aparelho, para o caso de precisar voltar a um ponto anterior. Importar substitui os dados atuais da viagem pelo conteúdo do arquivo.</p>
         <div class="acoes">
           <button class="btn" id="exp">Exportar backup</button>
           <button class="btn sec" id="imp">Importar arquivo</button>
-          <button class="btn perigo" id="lim">Apagar tudo</button>
-        </div>
+        </div></div></div>
         <input type="file" id="arq" accept="application/json,.json" hidden>
       </div>
+      <div class="card perigo-card"><div class="dados-lin"><span class="ico">⚠️</span><div>
+        <h2>Zona de perigo</h2>
+        <p class="vazio">Apaga todos os dados desta viagem (gastos, aportes, câmbio, roteiro e despesas). Quem tem acesso também deixa de ver esses dados.</p>
+        <div class="acoes"><button class="btn perigo" id="lim">Apagar tudo</button></div></div></div></div>
     </div>
   </main>
   </section>
@@ -120,7 +126,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=18"></script>
+<script src="app.js?v=20"></script>
 <script type="module" src="firebase.js?v=7"></script>
 </body>
 </html>
