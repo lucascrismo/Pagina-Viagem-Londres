@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Minhas viagens</title>
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 <div class="w">
@@ -22,6 +22,7 @@
     <button data-aba="roteiro"><span>🗺️</span>Roteiro</button>
     <button data-aba="gastos"><span>🧾</span>Gastos</button>
     <button data-aba="despesas"><span>💳</span>Despesas</button>
+    <button data-aba="ingressos"><span>🎫</span>Cofre</button>
     <button data-mais="1"><span>☰</span>Mais</button>
   </nav>
   <div id="mais" class="mais" hidden>
@@ -35,6 +36,17 @@
     <div id="roteiro" hidden></div>
     <div id="aportes" hidden></div>
     <div id="cambio" hidden><div id="dolar_a"></div><div id="conv"></div><div id="dolar"></div></div>
+    <div id="ingressos" hidden>
+      <div class="card" data-livre>
+        <h2>🎫 Cofre de ingressos</h2>
+        <p class="vazio">Os ingressos das atrações do Roteiro e outros documentos, num só lugar. Para uma atração aparecer aqui, edite o item no Roteiro e marque "Precisa de ingresso".</p>
+        <div class="cfg">
+          <label>Buscar<input type="search" id="ing_busca" placeholder="Nome, dia ou observação" autocomplete="off"></label>
+          <label>Mostrar<select id="ing_filtro"><option value="">Todos</option><option value="com">Com link</option><option value="sem">Sem link</option></select></label>
+        </div>
+      </div>
+      <div id="ing_lista"></div>
+    </div>
     <div id="despesas" hidden><div id="dp_topo"></div><div id="dp_form"></div><div id="dp_lista"></div></div>
     <div id="dados" hidden>
       <div class="card"><div class="dados-lin"><span class="ico">☁️</span><div>
@@ -89,6 +101,14 @@
   <div class="acoes"><button class="btn sec" id="dc_fechar">Fechar</button></div>
 </dialog>
 
+<dialog id="dg">
+  <h2 id="dg_t">Documento</h2>
+  <label>Nome<input id="dg_nome" placeholder="Ex.: Passagem de ida, voucher do hotel"></label>
+  <label>Link (PDF no OneDrive)<input type="url" id="dg_link" placeholder="https://1drv.ms/…" autocomplete="off"></label>
+  <label>Observação (opcional)<input id="dg_nota"></label>
+  <div class="acoes"><button class="btn" id="dg_sal">Salvar</button><button class="btn sec" id="dg_can">Cancelar</button><button class="btn perigo" id="dg_exc">Excluir</button></div>
+</dialog>
+
 <dialog id="dsit">
   <h2 id="ds_t">Situação do item</h2>
   <label>Situação<select id="ds_sit"><option value="pend">Pendente (sem reserva)</option><option value="res">Reservado (dinheiro separado)</option><option value="pago">Pago (dinheiro já saiu)</option></select></label>
@@ -105,6 +125,12 @@
   <div id="di_passes"></div>
   <label>Reserva<select id="di_res"><option value="">Sem reserva necessária</option><option value="pend">Falta reservar (à parte)</option><option value="passe">Falta reservar (dentro do passe)</option><option value="ok">Reservado, tudo certo</option></select></label>
   <label>Observação (links viram botões)<textarea id="di_obs" rows="3"></textarea></label>
+  <label class="chk"><input type="checkbox" id="di_ing"> 🎫 Precisa de ingresso</label>
+  <div id="di_ing_box" hidden>
+    <label>Link do ingresso (PDF no OneDrive, opcional)<input type="url" id="di_ing_link" placeholder="https://1drv.ms/…" autocomplete="off"></label>
+    <label>Observação do ingresso (opcional)<input id="di_ing_nota" placeholder="Ex.: entrada às 10h, QR code no PDF"></label>
+    <p class="vazio">No OneDrive: abra o PDF, toque em Compartilhar e em Copiar link. Prefira compartilhar só com pessoas específicas. Para usar sem sinal, baixe os PDFs mais importantes no celular antes da viagem.</p>
+  </div>
   <div id="di_secreto_box"><label class="chk"><input type="checkbox" id="di_secreto"> 🔒 Item secreto (só eu vejo)</label><p class="vazio">Fica visível só para você, em qualquer aparelho em que entrar. Se desmarcar depois, passa a ser visto por quem tem acesso a esta seção.</p></div>
   <div class="acoes"><button class="btn" id="di_sal">Salvar</button><button class="btn sec" id="di_can">Cancelar</button><button class="btn perigo" id="di_exc">Excluir</button></div>
 </dialog>
@@ -134,7 +160,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 <script type="module" src="firebase.js?v=7"></script>
 </body>
 </html>

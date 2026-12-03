@@ -19,8 +19,9 @@ const nuvemSalvar = (v, agora) => { if (window.fb && window.fb.salvar && v) wind
 function salvar(agora){ if (viagem) { viagem.dados = estado; nuvemSalvar(viagem, agora); } }
 
 // ---- Permissões por seção (vêm da nuvem: viagem._acesso e viagem._dono) ----
-const SECS_UI = ["resumo","roteiro","gastos","despesas","aportes","cambio"];
-const nivelSecao = s => (viagem && viagem._acesso && viagem._acesso[s]) || "editar";   // nenhum | ver | editar
+const SECS_UI = ["resumo","roteiro","gastos","despesas","aportes","cambio","ingressos"];
+const secDe = s => s === "ingressos" ? "roteiro" : s;   // o Cofre de ingressos usa a permissão do Roteiro
+const nivelSecao = s => (viagem && viagem._acesso && viagem._acesso[secDe(s)]) || "editar";   // nenhum | ver | editar
 const ehDono = () => !viagem || viagem._dono !== false;
 function aplicarAcesso(){
   SECS_UI.forEach(s => document.querySelectorAll(`[data-aba="${s}"]`).forEach(b => { b.hidden = nivelSecao(s) === "nenhum"; }));
@@ -31,7 +32,7 @@ function aplicarAcesso(){
   SECS_UI.forEach(s => {
     const c = $(s), ro = nivelSecao(s) !== "editar";
     c.classList.toggle("ro", ro);
-    if (ro) c.querySelectorAll("input,select,textarea").forEach(i => { if (!i.closest("#conv")) i.disabled = true; });
+    if (ro) c.querySelectorAll("input,select,textarea").forEach(i => { if (!i.closest("#conv") && !i.closest("[data-livre]")) i.disabled = true; });
   });
 }
 
@@ -82,6 +83,7 @@ function norm(){
   if (!estado.roteiro || typeof estado.roteiro !== "object") estado.roteiro = {};
   if (!Array.isArray(estado.roteiro.dias)) estado.roteiro.dias = [];
   if (!Array.isArray(estado.roteiro.passes)) estado.roteiro.passes = [];
+  if (!Array.isArray(estado.roteiro.docs)) estado.roteiro.docs = [];
   if (typeof estado.roteiro.mapa !== "string") estado.roteiro.mapa = "";
   if (typeof estado.roteiro.passeEscolhido !== "string") estado.roteiro.passeEscolhido = "";
   estado.roteiro.dias.forEach(d => { if (!Array.isArray(d.itens)) d.itens = []; });
@@ -489,6 +491,8 @@ $("dp_form").addEventListener("input", e => {
 const RES = {pend:"Falta reservar", passe:"Reservar no passe", ok:"Reservado"};
 let rfiltro = "", rfp = "", rpAberto = false, rpCard = false, rdiaSel = "";
 const DSEM = ["DOM","SEG","TER","QUA","QUI","SEX","SÁB"];
+// só links https (nada de javascript: ou outros esquemas)
+const linkOk = v => { try { return new URL(String(v).trim()).protocol === "https:"; } catch (e) { return false; } };
 const lk = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" target="_blank" rel="noopener">link</a>`);
 const chaveHora = i => { const m = /(\d{1,2}):(\d{2})/.exec(i.hora || ""); return m ? m[1].padStart(2,"0") + ":" + m[2] : "99:99"; };
 const rotuloDia = d => { const [a,m,x] = d.data.split("-").map(Number); return DSEM[new Date(a,m-1,x).getDay()] + " " + String(x).padStart(2,"0") + "/" + String(m).padStart(2,"0"); };
@@ -521,7 +525,7 @@ function roteiro(){
       ${ord.length ? ord.map((i,k) => `<div class="par"><div class="trilha"><div class="pin ${i.res ? "r-" + i.res : "r-0"}">${k+1}</div>${k < ord.length-1 ? `<div class="linha"></div>` : ""}</div>
         <div class="pcard"><div>
           <button class="nome" data-ritem="${d.id}|${i.id}"><span class="hora">${esc(i.hora||"")}</span>${i.secreto ? "🔒 " : ""}${esc(i.nome)}</button>
-          <div class="chips">${i.res ? `<span class="chip rs-${i.res}">${RES[i.res]}</span>` : ""}${chipsDe(i).map(p => `<button class="chip ${inc(i,p) ? "ok" : ""}" data-pc="${d.id}|${i.id}|${p.id}">${esc(p.nome)} ${inc(i,p) ? "☑" : "☐"}</button>`).join("")}</div>
+          <div class="chips">${i.res ? `<span class="chip rs-${i.res}">${RES[i.res]}</span>` : ""}${i.ing ? (linkOk(i.ing.link) ? `<a class="chip ok" href="${esc(i.ing.link.trim())}" target="_blank" rel="noopener noreferrer">🎫 Ingresso</a>` : `<span class="chip">🎫 sem link</span>`) : ""}${chipsDe(i).map(p => `<button class="chip ${inc(i,p) ? "ok" : ""}" data-pc="${d.id}|${i.id}|${p.id}">${esc(p.nome)} ${inc(i,p) ? "☑" : "☐"}</button>`).join("")}</div>
           ${i.duracao || i.obs ? `<small class="vazio" style="display:block;margin-top:4px">${esc(i.duracao||"")}${i.duracao && i.obs ? " · " : ""}${lk(i.obs||"")}</small>` : ""}</div>
           <span class="preco">${+i.preco <= 0 ? "Gratuito" : pe && inc(i,pe) ? "no passe" : L(tot(i))}</span></div></div>`).join("") : `<p class="vazio">Nenhuma parada neste dia.</p>`}
       <button class="st" data-radd="${d.id}">+ Item</button>
@@ -557,6 +561,50 @@ function roteiro(){
       </details></details>`;
 }
 
+// ---- Cofre de ingressos: itens do Roteiro que precisam de ingresso + documentos avulsos ----
+function ingressos(){
+  const r = estado.roteiro, q = ($("ing_busca").value || "").trim().toLowerCase(), f = $("ing_filtro").value;
+  const dias = [...r.dias].sort((a,b) => a.data.localeCompare(b.data));
+  const comLink = x => linkOk(x.link);
+  const passa = (txt, x) => (!q || txt.toLowerCase().includes(q)) && (!f || (f === "com") === comLink(x));
+  const linha = (titulo, sub, x, acao) => `<div class="ing"><div class="ing-t"><b>${titulo}</b>${sub ? `<small class="vazio" style="display:block">${sub}</small>` : ""}${x.nota ? `<small class="vazio" style="display:block">${esc(x.nota)}</small>` : ""}</div>
+      <div class="dir">${comLink(x) ? `<a class="btn" href="${esc(x.link.trim())}" target="_blank" rel="noopener noreferrer">Abrir</a>` : `<span class="chip">sem link</span>`}${acao}</div></div>`;
+  const porDia = dias.map(d => {
+    const its = d.itens.filter(i => i.ing && passa([i.nome, d.titulo || "", rotuloDia(d), i.ing.nota || ""].join(" "), i.ing)).sort((a,b) => chaveHora(a).localeCompare(chaveHora(b)));
+    return its.length ? `<div class="dia-h"><span>${rotuloDia(d)}${d.titulo ? " – " + esc(d.titulo) : ""}</span><span>${its.length}</span></div>
+      <div class="card lista-c">${its.map(i => linha((i.secreto ? "🔒 " : "") + esc(i.nome), esc(i.hora || ""), i.ing, `<button class="st" data-ritem="${d.id}|${i.id}" aria-label="Editar item">✎</button>`)).join("")}</div>` : "";
+  }).join("");
+  const docs = r.docs.filter(x => passa([x.nome, x.nota || ""].join(" "), x));
+  const nIt = dias.reduce((n,d) => n + d.itens.filter(i => i.ing).length, 0);
+  $("ing_lista").innerHTML =
+    (porDia || (nIt ? `<p class="vazio">Nenhum ingresso encontrado com esse filtro.</p>` : `<div class="card"><p class="vazio">Nenhuma atração do Roteiro precisa de ingresso ainda. Ao criar ou editar uma atração, marque <b>🎫 Precisa de ingresso</b> e, se quiser, cole o link do PDF.</p></div>`)) +
+    `<div class="dia-h"><span>📎 Outros documentos</span><span>${docs.length}</span></div>
+     <div class="card">${docs.length ? `<div class="lista-c">${docs.map(x => linha(esc(x.nome), "", x, `<button class="st" data-dged="${x.id}" aria-label="Editar documento">✎</button>`)).join("")}</div>` : `<p class="vazio">Passagens, voucher do hotel, seguro e outros documentos ficam aqui.</p>`}
+     <button class="add" data-dgadd="1">+ Adicionar documento</button></div>`;
+}
+let dgEd = null;
+function abrirDoc(id){
+  const x = id ? estado.roteiro.docs.find(d => d.id === id) : null;
+  dgEd = x;
+  $("dg_t").textContent = x ? "Editar documento" : "Novo documento";
+  $("dg_nome").value = x ? x.nome : ""; $("dg_link").value = x ? (x.link || "") : ""; $("dg_nota").value = x ? (x.nota || "") : "";
+  $("dg_exc").hidden = !x; $("dg").showModal();
+}
+$("dg_sal").onclick = () => {
+  const nome = $("dg_nome").value.trim(), link = $("dg_link").value.trim();
+  if (!nome) { $("dg_nome").focus(); return; }
+  if (link && !linkOk(link)) { alert("O link precisa começar com https://"); $("dg_link").focus(); return; }
+  const x = dgEd || {id: "g" + Date.now()};
+  Object.assign(x, {nome, link, nota: $("dg_nota").value.trim()});
+  if (!dgEd) estado.roteiro.docs.push(x);
+  $("dg").close(); tudo();
+};
+$("dg_can").onclick = () => $("dg").close();
+$("dg_exc").onclick = () => { if (!confirm("Excluir este documento do cofre?")) return; estado.roteiro.docs = estado.roteiro.docs.filter(x => x !== dgEd); $("dg").close(); tudo(); };
+$("ing_busca").addEventListener("input", ingressos);
+$("ing_filtro").addEventListener("change", ingressos);
+document.addEventListener("change", e => { if (e.target.id === "di_ing") $("di_ing_box").hidden = !e.target.checked; });
+
 let ri = null, rdSel = null;
 function abrirItem(did, iid){
   const d = estado.roteiro.dias.find(x => x.id === did), it = iid ? d.itens.find(x => x.id === iid) : null;
@@ -570,15 +618,26 @@ function abrirItem(did, iid){
         return `<label>${esc(p.nome)}<select data-pid="${p.id}"><option value="">Não se aplica</option><option value="1" ${v === "1" ? "selected" : ""}>Incluso no passe</option><option value="0" ${v === "0" ? "selected" : ""}>Não incluso</option></select></label>`; }).join("")
     : `<p class="vazio">Cadastre um passe no quadro de passes para marcar a inclusão.</p>`;
   $("di_res").value = it ? (it.res || "") : "";
+  $("di_ing").checked = !!(it && it.ing);
+  $("di_ing_link").value = it && it.ing ? (it.ing.link || "") : "";
+  $("di_ing_nota").value = it && it.ing ? (it.ing.nota || "") : "";
+  $("di_ing_box").hidden = !$("di_ing").checked;
   $("di_secreto").checked = !!(it && it.secreto);
   $("di_secreto_box").hidden = !!(it && !it.secreto);
   $("di_exc").hidden = !it; $("di").showModal();
 }
 $("di_sal").onclick = () => {
   const nome = $("di_nome").value.trim(); if (!nome) { $("di_nome").focus(); return; }
+  let ing = null;
+  if ($("di_ing").checked) {
+    const link = $("di_ing_link").value.trim();
+    if (link && !linkOk(link)) { alert("O link do ingresso precisa começar com https://"); $("di_ing_link").focus(); return; }
+    ing = {link, nota: $("di_ing_nota").value.trim()};
+  }
   const it = ri.it || {id:"r" + Date.now()}, pass = {};
   $("di_passes").querySelectorAll("select").forEach(c => { if (c.value !== "") pass[c.dataset.pid] = c.value === "1"; });
   Object.assign(it, {hora:$("di_hora").value.trim(), nome, duracao:$("di_dur").value.trim(), preco:+$("di_preco").value || 0, obs:$("di_obs").value.trim(), pass, res:$("di_res").value});
+  if (ing) it.ing = ing; else delete it.ing;
   if ($("di_secreto").checked) it.secreto = true; else delete it.secreto;
   if (!ri.it) ri.d.itens.push(it);
   $("di").close(); tudo();
@@ -637,13 +696,13 @@ function gastos(){
     </section>`).join("");
 }
 
-function redesenhar(){ resumo(); gastos(); roteiro(); aportes(); dolar(); despesas(); aplicarAcesso(); }
+function redesenhar(){ resumo(); gastos(); roteiro(); aportes(); dolar(); despesas(); ingressos(); aplicarAcesso(); }
 function tudo(){ salvar(); redesenhar(); }
 
 function abas(a){
   if (a === "dados" && !ehDono()) return;
   if (a !== "dados" && nivelSecao(a) === "nenhum" && SECS_UI.some(s => nivelSecao(s) !== "nenhum")) return;
-  ["resumo","gastos","roteiro","aportes","cambio","despesas","dados"].forEach(x => { $(x).hidden = x!==a; });
+  ["resumo","gastos","roteiro","aportes","cambio","despesas","ingressos","dados"].forEach(x => { $(x).hidden = x!==a; });
   document.querySelectorAll("#abas button, #mais button").forEach(b => b.classList.toggle("on", b.dataset.aba===a || (!!b.dataset.mais && ["aportes","cambio","dados"].includes(a))));
   $("mais").hidden = true; window.scrollTo(0, 0);
 }
@@ -684,6 +743,8 @@ document.addEventListener("click", e => {
   else if (d.rdia) abrirDia(d.rdia);
   else if (d.rnd) abrirDia(null);
   else if (d.ritem) abrirItem(...d.ritem.split("|"));
+  else if (d.dgadd) abrirDoc();
+  else if (d.dged) abrirDoc(d.dged);
   else if (d.radd) abrirItem(d.radd);
   else if (d.rpa) novoPasse();
   else if (d.rpe) editarPasse(d.rpe);
@@ -983,7 +1044,7 @@ function secaoDoClique(b){
   if (d.st || d.ed || d.add) return "gastos";
   if (b.id === "cv_add" || d.dc || d.wadd || d.wdel) return "cambio";
   if (b.id === "dp_add" || d.dd) return "despesas";
-  if (d.rmapa || d.rdia || d.rnd || d.ritem || d.radd || d.rpa || d.rpe || d.rpx !== undefined || d.pc) return "roteiro";
+  if (d.rmapa || d.rdia || d.rnd || d.ritem || d.radd || d.rpa || d.rpe || d.rpx !== undefined || d.pc || d.dgadd || d.dged) return "roteiro";
   return null;
 }
 document.addEventListener("click", e => {
