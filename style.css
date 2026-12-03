@@ -180,3 +180,14 @@ dialog .chk input{width:auto;margin:0;padding:0}
 .dados-lin .ico{font-size:1.6rem;line-height:1.2}
 #ap_anel{flex:none;display:flex}
 .hero>div:first-child{min-width:0}
+
+/* ---- Situação do item: pendente, reservado ou pago ---- */
+.trilho{display:flex}
+.trilho i.r{background:var(--rpasse)}
+.st.res{background:var(--rpasse);border-color:var(--rpasse);color:#fff}
+.k-res{background:color-mix(in srgb,var(--rpasse) 13%,var(--cartao))}
+.resblk{margin-top:10px}
+.resblk .wrow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px}
+.resblk .wrow .chk{margin-top:0}
+.resblk .wrow input.pct{width:84px;text-align:right;display:inline-block}
+.resblk .aviso{font-size:.85rem}

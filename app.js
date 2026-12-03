@@ -125,22 +125,51 @@ const esc = s => String(s==null?"":s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":
 const total = i => (i.totalFixo!=null && i.totalFixo!=="") ? Number(i.totalFixo) : (+i.qtd||0)*(+i.valor||0)*(+i.pax||1);
 const soma = (c,p) => c.itens.filter(i => p===undefined || !!i.pago===p).reduce((s,i) => s+total(i), 0);
 const todos = p => estado.categorias.reduce((s,c) => s+soma(c,p), 0);
+// Situação do item: pend (sem dinheiro separado), res (reservado: será pago com dinheiro que já existe) ou pago
+const sit = i => i.pago ? "pago" : (i.res ? "res" : "pend");
+const somaSit = (c,s) => c.itens.filter(i => sit(i) === s).reduce((x,i) => x+total(i), 0);
+const n2 = v => (+v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct2 = v => String(Math.round((+v||0)*100)/100).replace(".", ",");
+const descRes = r => !r ? "" : (r.f === "reais" ? "Caixa em reais" : "Dólar · " + (r.c||[]).map(x => nomeW(x.w) + " " + pct2(x.p) + "%").join(" + "));
 
 function calc(){
-  const T=todos(), P=todos(true), D=T-P, g=estado.config;
+  const T=todos(), P=todos(true), g=estado.config, cot=+g.cotacao||0;
+  // reservas: dinheiro separado para itens ainda não pagos
+  let Rr=0, Rorf=0; const RvW={};
+  estado.categorias.forEach(c => c.itens.forEach(i => {
+    if (sit(i) !== "res") return;
+    const t = total(i);
+    if (i.res.f === "reais") { Rr += t; return; }
+    const cs = (i.res.c||[]).filter(x => +x.p > 0), sp = cs.reduce((x,k) => x+(+k.p), 0);
+    if (!cs.length || !sp) { Rorf += t; return; }
+    cs.forEach(x => { const v = t*(+x.p)/sp; if (estado.carteiras.some(w => w.id === x.w)) RvW[x.w] = (RvW[x.w]||0)+v; else Rorf += v; });
+  }));
+  const Rd = Object.keys(RvW).reduce((x,k) => x+RvW[k], 0) + Rorf;
+  const Cd = cot > 0 ? Rd : 0;            // sem cotação, a reserva em dólar não pode ser convertida e continua como pendente
+  const C = Rr + Cd, D = T-P-C;           // D = pendente sem nenhuma reserva
   const ar = estado.aportes.reduce((x,a) => x+totA(a), 0);
   const nv = estado.conversoes.filter(v => !v.base);
   const usdTot = estado.carteiras.reduce((x,w) => x + (+w.usd||0), 0) + nv.reduce((x,v) => x+v.usd, 0);
   const deb = nv.filter(v => v.caixa).reduce((x,v) => x+v.usd*v.cotacao, 0);
-  const uso=P+g.ajuste+deb, caixa=ar-uso, conv=usdTot*g.cotacao, disp=caixa+conv;
-  const falta=Math.max(D-disp,0);
+  const uso=P+g.ajuste+deb, caixa=ar-uso, conv=usdTot*cot, disp=caixa+conv;
+  // dólar por carteira: o gasto real (aba Despesas) consome primeiro a reserva da mesma carteira
+  const carts = estado.carteiras.map(w => {
+    const B = saldoW(w,false), S = estado.despesas.filter(d => d.carteira === w.id).reduce((x,d) => x+d.usd, 0);
+    const RvU = cot > 0 ? (RvW[w.id]||0)/cot : 0, rem = Math.max(0, RvU-S);
+    return {w, B, S, RvU, rem, cur: B-S, free: B-S-rem};
+  });
+  const usdAtual = carts.reduce((x,k) => x+k.cur, 0), convAtual = usdAtual*cot;
+  const reservaDolar = carts.reduce((x,k) => x+k.rem, 0)*cot + (cot > 0 ? Rorf : 0);
+  const livreReais = caixa-Rr, livreDolar = convAtual-reservaDolar, dispLivre = livreReais+livreDolar;
+  const falta=Math.max(D-dispLivre,0);
   const mA = mesAtual(), meses = estado.aportes.filter(a => ehMes(a.mes) && a.mes >= mA && a.mes <= g.fim && !totA(a)).length;
   const pm = meses ? falta/meses : 0, pp = g.pessoas ? pm/g.pessoas : 0;
-  return {T,P,D,g,ar,uso,caixa,conv,disp,falta,meses,pm,pp,usdTot};
+  return {T,P,C,D,g,ar,uso,caixa,conv,disp,falta,meses,pm,pp,usdTot,Rr,Rd,Cd,carts,usdAtual,convAtual,reservaDolar,livreReais,livreDolar,dispLivre,RdAtivo:Cd>0,cotZero:cot<=0,temDolarRes:Rd>0};
 }
 
 const anel = pc => `<svg viewBox="0 0 80 80" class="anel" role="img" aria-label="${pc}% pago"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--borda)" stroke-width="9"/><circle cx="40" cy="40" r="34" fill="none" stroke="var(--verde)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(2*Math.PI*34*pc/100).toFixed(1)} 999" transform="rotate(-90 40 40)"/><text x="40" y="46" text-anchor="middle" font-size="18" font-weight="800" fill="var(--texto)">${pc}%</text></svg>`;
-const barra = (a,b) => `<div class="trilho"><i style="width:${b ? Math.min(100, Math.max(0, Math.round(a/b*100))) : 0}%"></i></div>`;
+const pctDe = (a,b) => b ? Math.min(100, Math.max(0, Math.round(a/b*100))) : 0;
+const barra = (a,b,r) => `<div class="trilho"><i style="width:${pctDe(a,b)}%"></i>${r ? `<i class="r" style="width:${pctDe(r,b)}%"></i>` : ""}</div>`;
 
 function resumo(){
   const ok = s => nivelSecao(s) !== "nenhum";
@@ -153,12 +182,18 @@ function resumo(){
   const avisoSecreto = ok("gastos") && nSecretos ? `<p class="vazio" style="margin:0 0 12px">🔒 Os totais incluem ${nSecretos} ${nSecretos === 1 ? "item secreto" : "itens secretos"} que só você vê. Para as outras pessoas, os valores não incluem.</p>` : "";
   const c=calc(), g=c.g, pc=c.T?Math.round(c.P/c.T*100):0;
   const mm = v => c.meses ? R(v) : "—", dd = viagem ? contagem(viagem.saida) : 0;
+  const avisos = [];
+  if (c.cotZero && c.temDolarRes) avisos.push("Defina a cotação do dólar para converter as reservas em dólar.");
+  if (c.Rr && c.livreReais < 0) avisos.push("O reservado em reais passa do caixa em " + R(-c.livreReais) + ".");
+  const avisoRes = avisos.length ? `<p class="vazio" style="color:var(--vermelho)">⚠️ ${avisos.join(" ")}</p>` : "";
+  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><table><tr><th>Carteira</th><th>Saldo</th><th>Reserv.</th><th>Livre</th></tr>${c.carts.map(k => `<tr><td>${esc(k.w.nome)}</td><td>${n2(k.cur)}</td><td>${n2(k.rem)}</td><td><b style="${k.free < -0.005 ? "color:var(--vermelho)" : ""}">${n2(k.free)}</b></td></tr>`).join("")}</table><p class="vazio" style="margin:6px 0 0">Valores em US$.</p>${c.carts.some(k => k.free < -0.005) ? `<p class="vazio">Livre negativo = falta comprar esse dólar para cobrir o que foi reservado na carteira.</p>` : ""}</div>` : "";
   $("resumo").innerHTML =
    `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "dias para a saída" : dd === 1 ? "dia para a saída" : "Boa viagem!"}</span></div>${ok("gastos") ? anel(pc) : ""}</div>
     ${avisoSecreto}
     ${ok("gastos") ? `<div class="cards">
       <div class="card"><small>Total estimado</small><b>${R(c.T)}</b></div>
       <div class="card k-ok"><small>Já pago</small><b>${R(c.P)}</b></div>
+      <div class="card k-res"><small>Reservado</small><b>${R(c.C)}</b></div>
       <div class="card k-pend"><small>Pendente</small><b>${R(c.D)}</b></div>
     </div>` : ""}
     ${caixa ? `<div class="card"><h2>Saldo disponível em caixa</h2>
@@ -167,23 +202,26 @@ function resumo(){
       </div>
       <table>
         <tr><td>Total arrecadado (aportes)</td><td>${R(c.ar)}</td></tr>
-        <tr><td>(−) Já utilizado</td><td>${R(c.uso)}</td></tr>
-        <tr><td>Saldo em caixa (R$)</td><td><b>${R(c.caixa)}</b></td></tr>
-        <tr><td>Saldo em dólar (${U(c.usdTot)}) em R$</td><td>${R(c.conv)}</td></tr>
-        <tr><td>Saldo total disponível</td><td><b>${R(c.disp)}</b></td></tr>
-      </table></div>
+        <tr><td>(−) Já utilizado (pagos e compras de dólar)</td><td>${R(c.uso)}</td></tr>
+        <tr><td>Caixa em reais</td><td><b>${R(c.caixa)}</b></td></tr>
+        ${c.Rr ? `<tr><td>(−) Reservado em reais</td><td>${R(c.Rr)}</td></tr><tr><td>Caixa livre (R$)</td><td><b>${R(c.livreReais)}</b></td></tr>` : ""}
+        <tr><td>Dólar nas carteiras (${U(c.usdAtual)}) em R$</td><td>${R(c.convAtual)}</td></tr>
+        ${c.Rd && c.RdAtivo ? `<tr><td>(−) Reservado em dólar</td><td>${R(c.reservaDolar)}</td></tr><tr><td>Dólar livre</td><td><b>${R(c.livreDolar)}</b></td></tr>` : ""}
+        <tr><td>Saldo livre total</td><td><b>${R(c.dispLivre)}</b></td></tr>
+      </table>${avisoRes}</div>
+    ${carteirasCard}
     <div class="card"><h2>Quanto falta juntar</h2>
       <div class="cfg"><label>Pessoas<input type="number" min="1" step="1" inputmode="numeric" data-cfg="pessoas" value="${g.pessoas}"></label></div>
       <table>
-        <tr><td>Pendente a cobrir</td><td>${R(c.D)}</td></tr>
-        <tr><td>(−) Saldo total disponível</td><td>${R(c.disp)}</td></tr>
+        <tr><td>Pendente sem reserva</td><td>${R(c.D)}</td></tr>
+        <tr><td>(−) Saldo livre total</td><td>${R(c.dispLivre)}</td></tr>
         <tr><td>Falta juntar</td><td><b>${R(c.falta)}</b></td></tr>
         <tr><td>Meses restantes (sem aporte)</td><td>${c.meses}</td></tr>
         <tr><td>Por mês (total)</td><td>${mm(c.pm)}</td></tr>
         <tr><td>Por pessoa, por mês</td><td><b>${mm(c.pp)}</b></td></tr>
         <tr><td>Por pessoa, até o fim</td><td>${R(g.pessoas?c.falta/g.pessoas:0)}</td></tr>
       </table></div>` : ""}
-    ${ok("gastos") ? `<div class="card"><h2>Por categoria</h2>${estado.categorias.map(k => { const t = soma(k), p = soma(k,true); return `<div style="margin-top:14px"><div class="topo"><span>${esc(k.nome)}</span><b>${R(t)}</b></div>${barra(p,t)}<small class="vazio">Pago ${R(p)} · Pendente ${R(t-p)}</small></div>`; }).join("")}</div>` : ""}`;
+    ${ok("gastos") ? `<div class="card"><h2>Por categoria</h2>${estado.categorias.map(k => { const t = soma(k), p = soma(k,true), rs = somaSit(k,"res"); return `<div style="margin-top:14px"><div class="topo"><span>${esc(k.nome)}</span><b>${R(t)}</b></div>${barra(p,t,rs)}<small class="vazio">Pago ${R(p)}${rs ? " · Reservado " + R(rs) : ""} · Pendente ${R(t-p-rs)}</small></div>`; }).join("")}</div>` : ""}`;
 }
 
 function aportes(){
@@ -426,7 +464,7 @@ function despesas(){
   ord.forEach(d => { const k = d.data || ""; let g = grupos.find(x => x.k === k); if (!g) { g = {k, l: []}; grupos.push(g); } g.l.push(d); });
   $("dp_topo").innerHTML =
    `<div class="hero md"><div><small>💵 Dólar restante</small><b>${U(rest)}</b><small>${cot > 0 ? "≈ " + R(rest*cot) : "defina a cotação no Resumo"}</small></div><div class="lado"><small>Gasto na viagem</small><b>${R(totB)}</b><small>${U(totU)}</small></div></div>
-    ${estado.carteiras.length > 1 ? `<div class="cards">${estado.carteiras.map(w => `<div class="card"><small>Carteira ${esc(w.nome)}</small><b>${U(saldoW(w,true))}</b>${cot > 0 ? `<small>≈ ${R(saldoW(w,true)*cot)}</small>` : ""}</div>`).join("")}</div>` : ""}`;
+    ${estado.carteiras.length > 1 ? `<div class="cards">${estado.carteiras.map(w => `<div class="card"><small>Carteira ${esc(w.nome)}</small><b>${U(saldoW(w,true))}</b>${cot > 0 ? `<small>≈ ${R(saldoW(w,true)*cot)}</small>` : ""}${(c.carts.find(k => k.w.id === w.id) || {rem:0}).rem > 0.005 ? `<small>🔖 reservado ${U(c.carts.find(k => k.w.id === w.id).rem)}</small>` : ""}</div>`).join("")}</div>` : ""}`;
   $("dp_lista").innerHTML =
    `<div class="card"><h2>🗂️ Por categoria</h2>
       ${DCATS.map(k => { const l = dsp.filter(d => d.cat===k), t = soma2(l,"usd"); return `<div class="cat"><div class="topo"><span>${EMO_D[k] || ""} ${k}</span><b>${R(soma2(l,"brl"))}</b></div>${barra(t, totU)}<small class="vazio">${U(t)}</small></div>`; }).join("")}
@@ -588,12 +626,12 @@ function editarPasse(id){
 function gastos(){
   $("gastos").innerHTML = estado.categorias.map(c =>
    `<section class="card">
-      <div class="topo"><h2>${esc(c.nome)}</h2><b>${R(soma(c))}</b></div>${barra(soma(c,true), soma(c))}<small class="vazio" style="display:block;margin-top:4px">Pago ${R(soma(c,true))} · Pendente ${R(soma(c,false))}</small>
+      <div class="topo"><h2>${esc(c.nome)}</h2><b>${R(soma(c))}</b></div>${barra(soma(c,true), soma(c), somaSit(c,"res"))}<small class="vazio" style="display:block;margin-top:4px">Pago ${R(soma(c,true))}${somaSit(c,"res") ? " · Reservado " + R(somaSit(c,"res")) : ""} · Pendente ${R(somaSit(c,"pend"))}</small>
       ${c.itens.length ? c.itens.map(i =>
         `<div class="item">
-          <button class="nome" data-ed="${c.id}|${i.id}">${i.secreto ? "🔒 " : ""}${esc(i.nome)}<small>${esc(i.obs)}</small></button>
+          <button class="nome" data-ed="${c.id}|${i.id}">${i.secreto ? "🔒 " : ""}${esc(i.nome)}<small>${esc(i.obs)}</small>${sit(i) === "res" ? `<small>🔖 ${esc(descRes(i.res))}</small>` : ""}</button>
           <span>${R(total(i))}</span>
-          <button class="st ${i.pago?"pago":""}" data-st="${c.id}|${i.id}">${i.pago?"Pago":"Pendente"}</button>
+          <button class="st ${sit(i) === "pago" ? "pago" : sit(i) === "res" ? "res" : ""}" data-st="${c.id}|${i.id}">${{pago:"Pago", res:"Reservado", pend:"Pendente"}[sit(i)]}</button>
         </div>`).join("") : `<p class="vazio">Nenhum item ainda.</p>`}
       <button class="add" data-add="${c.id}">+ Adicionar item</button>
     </section>`).join("");
@@ -621,7 +659,10 @@ function abrir(cid, iid){
   $("f_pax").value = it ? it.pax : 2;
   $("f_fixo").value = it && it.totalFixo!=null ? it.totalFixo : "";
   $("f_obs").value = it ? (it.obs||"") : "";
-  $("f_pago").value = it && it.pago ? "1" : "0";
+  $("f_pago").value = it ? sit(it) : "pend";
+  $("f_res_slot").innerHTML = resHTML(it && it.res);
+  $("f_res_slot").hidden = $("f_pago").value !== "res";
+  if (!$("f_res_slot").hidden) avisoRes($("f_res_slot"));
   $("f_secreto").checked = !!(it && it.secreto);
   $("f_secreto_box").hidden = !!(it && !it.secreto);   // item já compartilhado não vira secreto
   $("exc").hidden = !it;
@@ -632,11 +673,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
   if (d.aba) abas(d.aba);
-  else if (d.st) {
-    const [c,i] = d.st.split("|");
-    const it = estado.categorias.find(x => x.id===c).itens.find(x => x.id===i);
-    it.pago = !it.pago; tudo();
-  }
+  else if (d.st) abrirSituacao(...d.st.split("|"));
   else if (d.ed) abrir(...d.ed.split("|"));
   else if (d.add) abrir(d.add);
   else if (b.id === "cv_add") addCv();
@@ -678,8 +715,11 @@ document.addEventListener("click", e => {
 $("sal").onclick = () => {
   const n = $("f_nome").value.trim();
   if (!n) { $("f_nome").focus(); return; }
+  const st = lerSituacao($("f_pago").value, $("f_res_slot"));
+  if (st.erro) { alert(st.erro); return; }
   const it = edit.it || {id:"i"+Date.now()};
-  Object.assign(it, {nome:n, qtd:+$("f_qtd").value||0, valor:+$("f_valor").value||0, pax:+$("f_pax").value||1, obs:$("f_obs").value.trim(), pago:$("f_pago").value==="1"});
+  Object.assign(it, {nome:n, qtd:+$("f_qtd").value||0, valor:+$("f_valor").value||0, pax:+$("f_pax").value||1, obs:$("f_obs").value.trim()});
+  gravarSituacao(it, st);
   const f = $("f_fixo").value;
   if (f!=="") it.totalFixo = +f; else delete it.totalFixo;
   if ($("f_secreto").checked) it.secreto = true; else delete it.secreto;
@@ -859,6 +899,83 @@ $("dv_exc").onclick = () => {
   if (window.fb && window.fb.excluir) window.fb.excluir(del);
   $("dv").close(); home();
 };
+
+// ---- Situação do item: pendente, reservado ou pago ----
+function resHTML(r){
+  const wal = estado.carteiras, f = r ? r.f : "reais", sel = {};
+  if (r && r.f === "dolar") (r.c || []).forEach(x => { sel[x.w] = x.p; });
+  return `<div class="resblk">
+    <label>De onde sai o dinheiro<select data-fonte="1"><option value="reais"${f==="reais"?" selected":""}>Caixa em reais</option>${wal.length ? `<option value="dolar"${f==="dolar"?" selected":""}>Dólar (carteiras)</option>` : ""}</select></label>
+    <div data-wals="1"${f==="dolar" ? "" : " hidden"}>
+      ${wal.map(w => `<div class="wrow"><label class="chk"><input type="checkbox" data-wk="${w.id}"${sel[w.id]!==undefined?" checked":""}> ${esc(w.nome)}</label><span><input type="number" class="pct" step="any" min="0" max="100" inputmode="decimal" data-wp="${w.id}" value="${sel[w.id]!==undefined ? sel[w.id] : ""}"> %</span></div>`).join("")}
+    </div>
+    <p class="vazio aviso"></p></div>`;
+}
+function redistribuir(blk){
+  const ck = [...blk.querySelectorAll("[data-wk]")].filter(i => i.checked), n = ck.length;
+  blk.querySelectorAll("[data-wp]").forEach(i => { i.value = ""; });
+  const parte = Math.round(10000/n)/100;
+  ck.forEach((i,k) => { blk.querySelector(`[data-wp="${i.dataset.wk}"]`).value = k < n-1 ? parte : Math.round((100-parte*(n-1))*100)/100; });
+}
+function lerRes(blk){
+  if (blk.querySelector("[data-fonte]").value === "reais") return {f:"reais"};
+  const cs = [...blk.querySelectorAll("[data-wk]")].filter(i => i.checked).map(i => ({w:i.dataset.wk, p:+blk.querySelector(`[data-wp="${i.dataset.wk}"]`).value || 0}));
+  if (!cs.length) return {erro:"Marque ao menos uma carteira."};
+  const sp = cs.reduce((x,c) => x+c.p, 0);
+  if (Math.abs(sp-100) > 0.01) return {erro:"Os percentuais precisam somar 100% (agora somam " + pct2(sp) + "%)."};
+  return {f:"dolar", c:cs};
+}
+const lerSituacao = (s, slot) => { if (s !== "res") return {s}; const r = lerRes(slot.querySelector(".resblk")); return r.erro ? r : {s, r}; };
+function gravarSituacao(it, st){ if (st.s === "res") { it.res = st.r; it.pago = false; } else { delete it.res; it.pago = st.s === "pago"; } }
+function totalSlot(slot){
+  if (slot.id === "f_res_slot") { const f = $("f_fixo").value; return total({totalFixo: f === "" ? null : f, qtd: +$("f_qtd").value||0, valor: +$("f_valor").value||0, pax: +$("f_pax").value||1}); }
+  return +slot.dataset.total || 0;
+}
+function avisoRes(slot){
+  const blk = slot.querySelector(".resblk"); if (!blk) return;
+  const t = totalSlot(slot), cot = +estado.config.cotacao || 0, av = blk.querySelector(".aviso");
+  if (blk.querySelector("[data-fonte]").value === "reais") { av.textContent = t ? "Separa " + R(t) + " do caixa em reais." : ""; return; }
+  const cs = [...blk.querySelectorAll("[data-wk]")].filter(i => i.checked).map(i => ({nome: i.parentElement.textContent.trim(), p: +blk.querySelector(`[data-wp="${i.dataset.wk}"]`).value || 0}));
+  av.textContent = (cot > 0 ? "" : "Defina a cotação do dólar no Resumo para converter. ") + cs.map(c => c.nome + ": " + R(t*c.p/100) + (cot > 0 ? " ≈ " + U(t*c.p/100/cot) : "")).join(" · ");
+}
+let sitEdit = null;
+function abrirSituacao(cid, iid){
+  const it = estado.categorias.find(x => x.id === cid).itens.find(x => x.id === iid);
+  sitEdit = it;
+  $("ds_t").textContent = it.nome;
+  $("ds_sit").value = sit(it);
+  $("ds_res_slot").dataset.total = total(it);
+  $("ds_res_slot").innerHTML = resHTML(it.res);
+  $("ds_res_slot").hidden = $("ds_sit").value !== "res";
+  if (!$("ds_res_slot").hidden) avisoRes($("ds_res_slot"));
+  $("dsit").showModal();
+}
+$("ds_sal").onclick = () => {
+  const st = lerSituacao($("ds_sit").value, $("ds_res_slot"));
+  if (st.erro) { alert(st.erro); return; }
+  gravarSituacao(sitEdit, st); $("dsit").close(); tudo();
+};
+$("ds_can").onclick = () => $("dsit").close();
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "f_pago" || t.id === "ds_sit") {
+    const slot = $(t.id === "f_pago" ? "f_res_slot" : "ds_res_slot");
+    slot.hidden = t.value !== "res"; if (!slot.hidden) avisoRes(slot);
+    return;
+  }
+  const blk = t.closest && t.closest(".resblk"); if (!blk) return;
+  if (t.dataset.fonte) {
+    blk.querySelector("[data-wals]").hidden = t.value !== "dolar";
+    if (t.value === "dolar" && !blk.querySelector("[data-wk]:checked")) { blk.querySelectorAll("[data-wk]").forEach(i => { i.checked = true; }); redistribuir(blk); }
+  }
+  if (t.dataset.wk) redistribuir(blk);
+  avisoRes(blk.parentElement);
+});
+document.addEventListener("input", e => {
+  const t = e.target, blk = t.closest && t.closest(".resblk");
+  if (blk && t.dataset.wp !== undefined) avisoRes(blk.parentElement);
+  if (["f_qtd","f_valor","f_pax","f_fixo"].includes(t.id) && !$("f_res_slot").hidden) avisoRes($("f_res_slot"));
+});
 
 // ---- Guardas: sem permissão de edição, as ações que alteram dados são ignoradas ----
 function secaoDoClique(b){
