@@ -623,11 +623,12 @@ function abrirItem(did, iid){
   $("di_ing_nota").value = it && it.ing ? (it.ing.nota || "") : "";
   $("di_ing_box").hidden = !$("di_ing").checked;
   $("di_secreto").checked = !!(it && it.secreto);
-  $("di_secreto_box").hidden = !!(it && !it.secreto);
+  $("di_secreto_box").hidden = false;
   $("di_exc").hidden = !it; $("di").showModal();
 }
 $("di_sal").onclick = () => {
   const nome = $("di_nome").value.trim(); if (!nome) { $("di_nome").focus(); return; }
+  if (!confirmaSegredo(ri.it, $("di_secreto").checked)) return;
   let ing = null;
   if ($("di_ing").checked) {
     const link = $("di_ing_link").value.trim();
@@ -723,7 +724,7 @@ function abrir(cid, iid){
   $("f_res_slot").hidden = $("f_pago").value !== "res";
   if (!$("f_res_slot").hidden) avisoRes($("f_res_slot"));
   $("f_secreto").checked = !!(it && it.secreto);
-  $("f_secreto_box").hidden = !!(it && !it.secreto);   // item já compartilhado não vira secreto
+  $("f_secreto_box").hidden = false;   // pode marcar ou desmarcar a qualquer momento
   $("exc").hidden = !it;
   $("dlg").showModal();
 }
@@ -778,6 +779,7 @@ $("sal").onclick = () => {
   if (!n) { $("f_nome").focus(); return; }
   const st = lerSituacao($("f_pago").value, $("f_res_slot"));
   if (st.erro) { alert(st.erro); return; }
+  if (!confirmaSegredo(edit.it, $("f_secreto").checked)) return;
   const it = edit.it || {id:"i"+Date.now()};
   Object.assign(it, {nome:n, qtd:+$("f_qtd").value||0, valor:+$("f_valor").value||0, pax:+$("f_pax").value||1, obs:$("f_obs").value.trim()});
   gravarSituacao(it, st);
@@ -960,6 +962,14 @@ $("dv_exc").onclick = () => {
   if (window.fb && window.fb.excluir) window.fb.excluir(del);
   $("dv").close(); home();
 };
+
+// Mudar um item existente entre "secreto" e "compartilhado" muda quem o enxerga: pede confirmação
+function confirmaSegredo(it, quer){
+  if (!it || !!it.secreto === quer) return true;
+  return confirm(quer
+    ? "Tornar este item secreto? Ele vai sumir para as outras pessoas com acesso a esta viagem e só você vai vê-lo (junto com o link do ingresso, se houver)."
+    : "Tornar este item visível? Todas as pessoas com acesso a esta seção vão passar a vê-lo (e o link do ingresso, se houver).");
+}
 
 // ---- Situação do item: pendente, reservado ou pago ----
 function resHTML(r){

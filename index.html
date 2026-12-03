@@ -131,7 +131,7 @@
     <label>Observação do ingresso (opcional)<input id="di_ing_nota" placeholder="Ex.: entrada às 10h, QR code no PDF"></label>
     <p class="vazio">No OneDrive: abra o PDF, toque em Compartilhar e em Copiar link. Prefira compartilhar só com pessoas específicas. Para usar sem sinal, baixe os PDFs mais importantes no celular antes da viagem.</p>
   </div>
-  <div id="di_secreto_box"><label class="chk"><input type="checkbox" id="di_secreto"> 🔒 Item secreto (só eu vejo)</label><p class="vazio">Fica visível só para você, em qualquer aparelho em que entrar. Se desmarcar depois, passa a ser visto por quem tem acesso a esta seção.</p></div>
+  <div id="di_secreto_box"><label class="chk"><input type="checkbox" id="di_secreto"> 🔒 Item secreto (só eu vejo)</label><p class="vazio">Fica visível só para você, em qualquer aparelho em que entrar, junto com o link do ingresso, se houver. Você pode marcar ou desmarcar quando quiser: marcar esconde o item das outras pessoas, desmarcar mostra a elas.</p></div>
   <div class="acoes"><button class="btn" id="di_sal">Salvar</button><button class="btn sec" id="di_can">Cancelar</button><button class="btn perigo" id="di_exc">Excluir</button></div>
 </dialog>
 
@@ -152,7 +152,7 @@
   <label>Observação<input id="f_obs"></label>
   <label>Situação<select id="f_pago"><option value="pend">Pendente (sem reserva)</option><option value="res">Reservado (dinheiro separado)</option><option value="pago">Pago (dinheiro já saiu)</option></select></label>
   <div id="f_res_slot" hidden></div>
-  <div id="f_secreto_box"><label class="chk"><input type="checkbox" id="f_secreto"> 🔒 Item secreto (só eu vejo)</label><p class="vazio">Fica visível só para você, em qualquer aparelho em que entrar. Se desmarcar depois, passa a ser visto por quem tem acesso a esta seção.</p></div>
+  <div id="f_secreto_box"><label class="chk"><input type="checkbox" id="f_secreto"> 🔒 Item secreto (só eu vejo)</label><p class="vazio">Fica visível só para você, em qualquer aparelho em que entrar, junto com o link do ingresso, se houver. Você pode marcar ou desmarcar quando quiser: marcar esconde o item das outras pessoas, desmarcar mostra a elas.</p></div>
   <div class="acoes">
     <button class="btn" id="sal">Salvar</button>
     <button class="btn sec" id="can">Cancelar</button>
@@ -160,7 +160,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 <script type="module" src="firebase.js?v=7"></script>
 </body>
 </html>
