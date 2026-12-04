@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Minhas viagens</title>
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
 <div class="w">
@@ -101,6 +101,12 @@
   <div class="acoes"><button class="btn sec" id="dc_fechar">Fechar</button></div>
 </dialog>
 
+<dialog id="dmapa" class="dgrande">
+  <div class="dm-top"><b>🌍 Mapa do roteiro</b><span class="dm-ac"><a id="dm_ext" class="btn sec" target="_blank" rel="noopener noreferrer">Abrir em nova aba ↗</a><button class="btn" id="dm_x">Fechar</button></span></div>
+  <iframe id="dm_f" title="Mapa do roteiro no Google Earth" allow="fullscreen; geolocation" referrerpolicy="no-referrer-when-downgrade"></iframe>
+  <p class="vazio dm-aviso">Se o mapa não aparecer aqui, o Google pode estar bloqueando a exibição dentro de outros sites. Use "Abrir em nova aba".</p>
+</dialog>
+
 <dialog id="dg">
   <h2 id="dg_t">Documento</h2>
   <label>Nome<input id="dg_nome" placeholder="Ex.: Passagem de ida, voucher do hotel"></label>
@@ -160,7 +166,7 @@
   </div>
 </dialog>
 
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 <script type="module" src="firebase.js?v=7"></script>
 </body>
 </html>

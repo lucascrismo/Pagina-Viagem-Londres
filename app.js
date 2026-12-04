@@ -532,9 +532,12 @@ function roteiro(){
     </section>`;
   };
   const mm = (r.mapa || "").match(/google\.[a-z.]+\/maps\/d\/.*[?&]mid=([^&]+)/);
+  const urlMapa = (r.mapa || "").trim(), earth = /^https:\/\/earth\.google\.com\//.test(urlMapa);
   const mapa = !r.mapa ? `<p class="vazio">Nenhum mapa vinculado.</p>`
+    : !linkOk(urlMapa) ? `<p class="vazio">O link do mapa precisa começar com https://. Use "Trocar link".</p>`
     : mm ? `<iframe class="mapa" loading="lazy" allowfullscreen src="https://www.google.com/maps/d/embed?mid=${encodeURIComponent(mm[1])}"></iframe>`
-    : `<a class="btn" href="${esc(r.mapa)}" target="_blank" rel="noopener">Abrir mapa do roteiro</a>`;
+    : earth ? `<div class="acoes" style="margin-top:6px"><button class="btn" data-mapaver="1">🌍 Ver mapa aqui</button><a class="btn sec" href="${esc(urlMapa)}" target="_blank" rel="noopener noreferrer">Abrir no Google Earth ↗</a></div><p class="vazio" style="margin:8px 0 0">O mapa é criado e editado no próprio Google Earth. O que você alterar lá aparece aqui na próxima vez que abrir.</p>`
+    : `<a class="btn" href="${esc(urlMapa)}" target="_blank" rel="noopener noreferrer">Abrir mapa do roteiro</a>`;
   $("roteiro").innerHTML =
    `<div class="card"><div class="topo"><h2>Filtrar roteiro</h2>${filt ? `<button class="st" data-rf="">Mostrar todos</button>` : ""}</div>
       <div class="chips" style="margin-top:8px">${Object.keys(RES).map(k => `<button class="chip rs-${k} ${rfiltro === k ? "sel" : ""}" data-rf="${k}">${RES[k]}: ${cont(k)}</button>`).join("")}${pfs.map(p => `<button class="chip rs-pass ${rfp === p.id ? "sel" : ""}" data-rfp="${p.id}">No ${esc(p.nome)}: ${its.filter(i => inc(i,p)).length}</button>`).join("")}</div>
@@ -667,8 +670,19 @@ $("roteiro").addEventListener("toggle", e => { if (e.target.id === "rp_det") rpA
 
 function editarMapa(){
   const u = prompt("Cole o link do mapa (Google Earth, Meu Mapas ou outro):", estado.roteiro.mapa || "");
-  if (u !== null) { estado.roteiro.mapa = u.trim(); tudo(); }
+  if (u === null) return;
+  const v = u.trim();
+  if (v && !linkOk(v)) { alert("O link do mapa precisa começar com https://"); return; }
+  estado.roteiro.mapa = v; tudo();
 }
+// Janela com o mapa do Google Earth dentro do site (se o Google bloquear, há o botão para abrir em nova aba)
+function abrirMapa(){
+  const u = (estado.roteiro.mapa || "").trim();
+  if (!linkOk(u)) return;
+  $("dm_ext").href = u; $("dm_f").src = u; $("dmapa").showModal();
+}
+$("dm_x").onclick = () => $("dmapa").close();
+$("dmapa").addEventListener("close", () => { $("dm_f").src = "about:blank"; });
 function novoPasse(){
   const nome = prompt("Nome do passe (ex.: London Pass):"); if (!nome || !nome.trim()) return;
   const preco = parseFloat((prompt("Preço do passe para o grupo, na moeda local:") || "").replace(",", ".")) || 0;
@@ -741,6 +755,7 @@ document.addEventListener("click", e => {
   else if (b.id === "dp_auto") despAuto(true);
   else if (d.v) abrirViagem(d.v);
   else if (d.rmapa) editarMapa();
+  else if (d.mapaver) abrirMapa();
   else if (d.rdia) abrirDia(d.rdia);
   else if (d.rnd) abrirDia(null);
   else if (d.ritem) abrirItem(...d.ritem.split("|"));

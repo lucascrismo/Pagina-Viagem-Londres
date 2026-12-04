@@ -200,3 +200,11 @@ dialog .chk input{width:auto;margin:0;padding:0}
 a.chip{text-decoration:none;display:inline-block}
 .ro [data-dgadd],.ro [data-dged]{display:none!important}
 #abas button{padding-left:0;padding-right:0}
+
+/* ---- Mapa do Google Earth em janela grande ---- */
+dialog.dgrande[open]{display:flex;flex-direction:column;width:96vw;max-width:1100px;height:90vh;max-height:90vh;padding:10px;gap:8px}
+.dm-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.dm-ac{display:flex;gap:8px;align-items:center}
+.dm-ac .btn{margin-top:0;padding:8px 12px}
+dialog.dgrande iframe{flex:1;min-height:0;width:100%;border:0;border-radius:10px;background:#0b1226}
+.dm-aviso{margin:0;font-size:.8rem}
