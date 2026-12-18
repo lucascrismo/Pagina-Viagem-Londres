@@ -169,6 +169,9 @@ dialog .chk input{width:auto;margin:0;padding:0}
 .wal{display:flex;gap:12px;align-items:flex-start}
 .av{width:42px;height:42px;border-radius:50%;background:var(--azul);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
 .wal-c{flex:1;min-width:0}
+.wal .cfg{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.wal .cfg label{min-width:0}
+.carteira-nome{overflow-wrap:anywhere}
 .compra{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--borda)}
 .lista-c .compra:first-child{border-top:0}
 .compra .dir{display:flex;align-items:center;gap:8px;text-align:right;white-space:nowrap}

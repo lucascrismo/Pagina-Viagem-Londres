@@ -72,7 +72,12 @@ function periodo(k, val){
   g[k] = val; ajustarAportes(); tudo();
 }
 
-const nomeW = id => (estado.carteiras.find(w => w.id === id) || {}).nome || "—";
+const rotuloW = w => {
+  const nome = String((w && w.nome) || "—").trim() || "—";
+  const provedor = String((w && w.provedor) || "").trim();
+  return provedor ? nome + " · " + provedor : nome;
+};
+const nomeW = id => rotuloW(estado.carteiras.find(w => w.id === id));
 const saldoW = (w, comDesp) => (+w.usd||0) + estado.conversoes.filter(v => !v.base && v.carteira === w.id).reduce((x,v) => x+v.usd, 0) - (comDesp ? estado.despesas.filter(d => d.carteira === w.id).reduce((x,d) => x+d.usd, 0) : 0);
 const totA = a => a.v.reduce((x,y) => x+(+y||0), 0);
 function norm(){
@@ -99,6 +104,10 @@ function norm(){
   if (!Array.isArray(estado.carteiras)) estado.carteiras = [];
   if (g.usd !== undefined) { if (!estado.carteiras.length) estado.carteiras.push({id:"w1", nome:g.nomes[0] || "Carteira 1", usd:+g.usd || 0}); delete g.usd; }
   if (!estado.carteiras.length) estado.carteiras.push({id:"w1", nome:"Carteira 1", usd:0});
+  estado.carteiras.forEach(w => {
+    if (typeof w.provedor !== "string" || !w.provedor.trim()) delete w.provedor;
+    else w.provedor = w.provedor.trim();
+  });
   const w0 = estado.carteiras[0].id;
   [...estado.conversoes, ...estado.despesas].forEach(x => { if (!estado.carteiras.some(w => w.id === x.carteira)) x.carteira = w0; });
   estado.aportes.forEach(a => {
@@ -282,7 +291,7 @@ function resumo(){
   if (c.cotZero && c.temDolarRes) avisos.push("Defina a cotação do dólar para converter as reservas em dólar.");
   if (c.faltaReais > 0.005) avisos.push("Falta reservar " + R(c.faltaReais) + " em reais para cobrir essa reserva.");
   const avisoRes = avisos.length ? `<p class="vazio" style="color:var(--vermelho)">⚠️ ${avisos.join(" ")}</p>` : "";
-  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><p class="vazio" style="margin:6px 0 0">Meta das reservas é quanto esta carteira precisa ter separado para os gastos já reservados. Toque na meta para ver para onde vai, ou em “Falta juntar” para ver onde está faltando.</p><div class="carteiras-lista">${c.carts.map(k => `<div class="carteira-linha"><div class="carteira-nome"><b>${esc(k.w.nome)}</b></div><div class="carteira-nums"><span class="carteira-metrica"><small>Saldo atual</small><b>${U(k.cur)}</b></span><button type="button" class="carteira-metrica carteira-meta" data-carteira-detalhe="${esc(k.w.id)}" aria-haspopup="dialog" aria-label="Ver para onde vai a meta das reservas de ${esc(k.w.nome)}: ${U(k.rem)}"><small>Meta das reservas</small><b>${U(k.rem)}</b><em>ver detalhes</em></button><span class="carteira-metrica"><small>Já coberto pelo saldo</small><b>${U(k.coberto)}</b></span>${k.falta > 0.005 ? `<button type="button" class="carteira-metrica carteira-meta carteira-falta" data-carteira-falta="${esc(k.w.id)}" aria-haspopup="dialog" aria-label="Ver onde falta juntar na carteira de ${esc(k.w.nome)}: ${U(k.falta)}"><small>Falta juntar</small><b class="falta-num">${U(k.falta)}</b><em>ver detalhes</em></button>` : `<span class="carteira-metrica"><small>Falta juntar</small><b>${U(k.falta)}</b></span>`}<span class="carteira-metrica"><small>Livre para gastar</small><b>${U(k.free)}</b></span></div></div>`).join("")}</div></div>` : "";
+  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><p class="vazio" style="margin:6px 0 0">Meta das reservas é quanto esta carteira precisa ter separado para os gastos já reservados. Toque na meta para ver para onde vai, ou em “Falta juntar” para ver onde está faltando.</p><div class="carteiras-lista">${c.carts.map(k => `<div class="carteira-linha"><div class="carteira-nome"><b>${esc(rotuloW(k.w))}</b></div><div class="carteira-nums"><span class="carteira-metrica"><small>Saldo atual</small><b>${U(k.cur)}</b></span><button type="button" class="carteira-metrica carteira-meta" data-carteira-detalhe="${esc(k.w.id)}" aria-haspopup="dialog" aria-label="Ver para onde vai a meta das reservas de ${esc(rotuloW(k.w))}: ${U(k.rem)}"><small>Meta das reservas</small><b>${U(k.rem)}</b><em>ver detalhes</em></button><span class="carteira-metrica"><small>Já coberto pelo saldo</small><b>${U(k.coberto)}</b></span>${k.falta > 0.005 ? `<button type="button" class="carteira-metrica carteira-meta carteira-falta" data-carteira-falta="${esc(k.w.id)}" aria-haspopup="dialog" aria-label="Ver onde falta juntar na carteira de ${esc(rotuloW(k.w))}: ${U(k.falta)}"><small>Falta juntar</small><b class="falta-num">${U(k.falta)}</b><em>ver detalhes</em></button>` : `<span class="carteira-metrica"><small>Falta juntar</small><b>${U(k.falta)}</b></span>`}<span class="carteira-metrica"><small>Livre para gastar</small><b>${U(k.free)}</b></span></div></div>`).join("")}</div></div>` : "";
   $("resumo").innerHTML =
    `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "Dias para a saída" : dd === 1 ? "Dia para a saída" : "Boa viagem!"}</span></div>${ok("gastos") ? anel(pc) : ""}</div>
     ${avisoSecreto}
@@ -332,7 +341,7 @@ function abrirDetalheCarteira(id){
     - Math.round((k.gastoReserva || 0)*100);
   const notaArredondamento = somaExibida !== Math.round(k.rem*100)
     ? `<p class="vazio">Somando as linhas já arredondadas pode dar 1 centavo de diferença; o total é o valor exato da meta.</p>` : "";
-  $("dcarteira_t").textContent = "Para onde vai a reserva de " + k.w.nome;
+  $("dcarteira_t").textContent = "Para onde vai a reserva de " + rotuloW(k.w);
   $("dcarteira_corpo").innerHTML = linhas.length
     ? `<p class="vazio">Meta das reservas: <b>${U(k.rem)}</b> (${R(k.rem*k.cot)}), usando a cotação de ${R(k.cot)} por US$ 1.</p>
        <div class="dcarteira-lista">${linhas.map(z => `<div class="dcarteira-linha"><span>${esc(z.nome)}</span><b>${U(z.usd)} <small>(${R(z.brl)})</small></b></div>`).join("")}
@@ -365,7 +374,7 @@ function abrirFaltaCarteira(id){
   const somaCobertoExibida = linhas.reduce((x,z) => x + Math.round(z.cobertoUsd*100), 0);
   const notaArredondamento = (somaFaltaExibida !== Math.round(k.falta*100) || somaCobertoExibida !== Math.round(k.coberto*100))
     ? `<p class="vazio">Somando as linhas já arredondadas pode dar 1 centavo de diferença; os totais são os valores exatos.</p>` : "";
-  $("dcarteira_t").textContent = "Onde falta juntar — " + k.w.nome;
+  $("dcarteira_t").textContent = "Onde falta juntar — " + rotuloW(k.w);
   $("dcarteira_corpo").innerHTML = linhas.length
     ? `<p class="vazio"><b>${esc(resumo)}</b> Falta juntar <b>${U(k.falta)}</b> (${R(k.falta*k.cot)}), usando a cotação de ${R(k.cot)} por US$ 1. O saldo atual cobre as categorias nesta ordem.</p>
        <div class="dcarteira-lista">${linhas.map(z => `<div class="dcarteira-falta-linha">
@@ -430,7 +439,7 @@ function grafico(cv){
 
 function dolar(){
   const g=estado.config, cv=estado.conversoes, c=calc();
-  const optsW = estado.carteiras.map(w => `<option value="${w.id}">${esc(w.nome)}</option>`).join("");
+  const optsW = estado.carteiras.map(w => `<option value="${w.id}">${esc(rotuloW(w))}</option>`).join("");
   const totU = cv.reduce((x,v) => x+v.usd, 0), totR = cv.reduce((x,v) => x+v.usd*v.cotacao, 0), med = totU ? totR/totU : 0;
   const hoje = new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
   const ini = n => esc(String(n || "?").trim().charAt(0).toUpperCase());
@@ -439,10 +448,12 @@ function dolar(){
     <div class="cards"><div class="card"><small>Total comprado</small><b>${U(totU)}</b></div><div class="card k-ok"><small>Total em reais</small><b>${R(totR)}</b></div></div>`;
   $("dolar").innerHTML =
    `<div class="card"><h2>👛 Carteiras em dólar</h2>
+      <p class="vazio">Cada carteira é um saldo em um banco, conta ou provedor que você preencher. A mesma pessoa pode ter mais de uma carteira; ao registrar compra, despesa ou reserva, escolha exatamente em qual saldo o dinheiro está.</p>
       ${estado.carteiras.map(w => `<div class="cart wal"><div class="av">${ini(w.nome)}</div><div class="wal-c"><div class="cfg">
-        <label>Carteira<input data-cw="${w.id}|nome" value="${esc(w.nome)}"></label>
+        <label>Pessoa / nome da carteira<input data-cw="${w.id}|nome" value="${esc(w.nome)}"></label>
+        <label>Onde está o saldo? (banco/conta/provedor)<input data-cw="${w.id}|provedor" placeholder="Ex.: nome do banco/conta" value="${esc(w.provedor || "")}"></label>
         <label>Saldo base (US$)<input type="number" step="any" inputmode="decimal" data-cw="${w.id}|usd" value="${w.usd}"></label></div>
-        <div class="topo" style="margin-top:8px"><span class="vazio">Saldo com compras</span><b>${U(saldoW(w))}</b></div>
+        <div class="topo" style="margin-top:8px"><span class="vazio">Saldo com compras em ${esc(rotuloW(w))}</span><b>${U(saldoW(w))}</b></div>
         <button class="st" data-wdel="${w.id}" style="margin-top:8px">Excluir carteira</button></div></div>`).join("")}
       <button class="add" data-wadd="1">+ Adicionar carteira</button>
       <p class="vazio">O saldo base já inclui as compras marcadas como "no saldo". Só as compras novas alteram o dólar e o caixa em reais.</p>
@@ -454,7 +465,7 @@ function dolar(){
         <label>Data<input type="date" id="cv_data" value="${hoje}"></label>
         <label>Quantidade (US$)<input type="number" step="any" inputmode="decimal" id="cv_usd"></label>
         <label>Cotação do dia (R$)<input type="number" step="any" inputmode="decimal" id="cv_cot"></label>
-        <label>Carteira<select id="cv_cart">${optsW}</select></label>
+        <label>Em qual carteira está entrando esse dólar?<select id="cv_cart" required><option value="" disabled selected>Escolha a carteira…</option>${optsW}</select></label>
       </div>
       <label class="chk"><input type="checkbox" id="cv_caixa" checked> Pago com o saldo em reais (desconta do caixa)</label>
       <div class="acoes"><button class="btn" id="cv_add">Registrar compra</button></div></div>
@@ -467,9 +478,10 @@ function dolar(){
 }
 
 function addCv(){
-  const u = +$("cv_usd").value, c = +$("cv_cot").value;
+  const u = +$("cv_usd").value, c = +$("cv_cot").value, carteira = $("cv_cart").value;
   if (!(u>0 && c>0)) { alert("Informe a quantidade em dólar e a cotação."); return; }
-  estado.conversoes.push({id:"v"+Date.now(), data:$("cv_data").value, usd:u, cotacao:c, caixa:$("cv_caixa").checked, carteira:$("cv_cart").value, base:false});
+  if (!estado.carteiras.some(w => w.id === carteira)) { alert("Escolha em qual carteira está entrando esse dólar."); return; }
+  estado.conversoes.push({id:"v"+Date.now(), data:$("cv_data").value, usd:u, cotacao:c, caixa:$("cv_caixa").checked, carteira, base:false});
   tudo();
 }
 
@@ -491,7 +503,7 @@ function conversor(){
       <div class="acoes"><button class="btn sec" id="cb_troca">⇄ Inverter</button><button class="btn sec" id="cb_atu">Atualizar cotação</button></div>
       <div class="resbox"><p id="cb_res" style="font-size:1.4rem;margin:0 0 4px"></p>
       <p id="cb_info" class="vazio" style="margin:0"></p></div>
-      <label style="display:block;margin-top:12px;font-size:.85rem;color:var(--suave)">Cotação manual (opcional, ex.: a da Nomad)<input class="man" type="number" step="any" inputmode="decimal" id="cb_man" value="${cb.manual}"></label>
+      <label style="display:block;margin-top:12px;font-size:.85rem;color:var(--suave)">Cotação manual (opcional, ex.: a do seu banco/conta)<input class="man" type="number" step="any" inputmode="decimal" id="cb_man" value="${cb.manual}"></label>
     </div>`;
   conversorRes();
 }
@@ -562,7 +574,7 @@ function despForm(){
         <label>Data<input type="date" id="dp_data" value="${hoje}"></label>
         <label>Categoria<select id="dp_cat">${DCATS.map(k => `<option>${k}</option>`).join("")}</select></label>
         <label>Moeda<select id="dp_moeda">${MOEDAS.map(m => `<option ${m===dp.moeda?"selected":""}>${m}</option>`).join("")}</select></label>
-        <label>Carteira<select id="dp_cart">${estado.carteiras.map(w => `<option value="${w.id}">${esc(w.nome)}</option>`).join("")}</select></label>
+        <label>Carteira<select id="dp_cart">${estado.carteiras.map(w => `<option value="${w.id}">${esc(rotuloW(w))}</option>`).join("")}</select></label>
       </div>
       <label style="display:block;margin-top:10px;font-size:.85rem;color:var(--suave)">Descrição (opcional)<input class="man" id="dp_desc" placeholder="Ex.: café da manhã"></label>
       <div class="cfg">
@@ -612,7 +624,7 @@ function addDesp(){
 const EMO_D = {"Alimentação":"🍽️","Transporte":"🚌","Compras em geral":"🛍️"};
 function despesas(){
   const sc = $("dp_cart");
-  if (sc) { const v = sc.value; sc.innerHTML = estado.carteiras.map(w => `<option value="${w.id}">${esc(w.nome)}</option>`).join(""); sc.value = estado.carteiras.some(w => w.id === v) ? v : estado.carteiras[0].id; }
+  if (sc) { const v = sc.value; sc.innerHTML = estado.carteiras.map(w => `<option value="${w.id}">${esc(rotuloW(w))}</option>`).join(""); sc.value = estado.carteiras.some(w => w.id === v) ? v : estado.carteiras[0].id; }
   const dsp = estado.despesas, c = calc(), cot = estado.config.cotacao;
   const soma2 = (l,k) => l.reduce((x,d) => x+d[k], 0);
   const totU = soma2(dsp,"usd"), totB = soma2(dsp,"brl"), rest = c.usdTot - totU;
@@ -621,7 +633,7 @@ function despesas(){
   ord.forEach(d => { const k = d.data || ""; let g = grupos.find(x => x.k === k); if (!g) { g = {k, l: []}; grupos.push(g); } g.l.push(d); });
   $("dp_topo").innerHTML =
    `<div class="hero md"><div><small>💵 Dólar restante</small><b>${U(rest)}</b><small>${cot > 0 ? "≈ " + R(rest*cot) : "Defina a cotação no Resumo"}</small></div><div class="lado"><small>Gasto na viagem</small><b>${R(totB)}</b><small>${U(totU)}</small></div></div>
-    ${estado.carteiras.length > 1 ? `<div class="cards">${estado.carteiras.map(w => `<div class="card"><small>Carteira ${esc(w.nome)}</small><b>${U(saldoW(w,true))}</b>${cot > 0 ? `<small>≈ ${R(saldoW(w,true)*cot)}</small>` : ""}${(c.carts.find(k => k.w.id === w.id) || {rem:0}).rem > 0.005 ? `<small>🔖 reservado ${U(c.carts.find(k => k.w.id === w.id).rem)}</small>` : ""}</div>`).join("")}</div>` : ""}`;
+    ${estado.carteiras.length > 1 ? `<div class="cards">${estado.carteiras.map(w => `<div class="card"><small>Carteira ${esc(rotuloW(w))}</small><b>${U(saldoW(w,true))}</b>${cot > 0 ? `<small>≈ ${R(saldoW(w,true)*cot)}</small>` : ""}${(c.carts.find(k => k.w.id === w.id) || {rem:0}).rem > 0.005 ? `<small>🔖 reservado ${U(c.carts.find(k => k.w.id === w.id).rem)}</small>` : ""}</div>`).join("")}</div>` : ""}`;
   $("dp_lista").innerHTML =
    `<div class="card"><h2>🗂️ Por categoria</h2>
       ${DCATS.map(k => { const l = dsp.filter(d => d.cat===k), t = soma2(l,"usd"); return `<div class="cat"><div class="topo"><span>${EMO_D[k] || ""} ${k}</span><b>${R(soma2(l,"brl"))}</b></div>${barra(t, totU)}<small class="vazio">${U(t)}</small></div>`; }).join("")}
@@ -1181,10 +1193,12 @@ document.addEventListener("click", e => {
   else if (d.rpe) editarPasse(d.rpe);
   else if (d.rds) { rdiaSel = d.rds; if (d.rds !== "todos") { rfiltro = ""; rfp = ""; } roteiro(); }
   else if (d.mais) $("mais").hidden = !$("mais").hidden;
-  else if (d.wadd) { estado.carteiras.push({id:"w" + Date.now(), nome:estado.config.nomes[estado.carteiras.length] || "Carteira " + (estado.carteiras.length+1), usd:0}); tudo(); }
+  else if (d.wadd) { estado.carteiras.push({id:"w" + Date.now(), nome:"Nova carteira", usd:0}); tudo(); }
   else if (d.wdel) {
     const em = [...estado.conversoes, ...estado.despesas].some(x => x.carteira === d.wdel);
+    const emReserva = estado.categorias.some(c => c.itens.some(i => i.res && i.res.f === "dolar" && (i.res.c || []).some(x => x.w === d.wdel)));
     if (estado.carteiras.length < 2) alert("É preciso manter ao menos uma carteira.");
+    else if (emReserva) alert("Esta carteira está usada em uma reserva em dólar. Altere a reserva para outra carteira antes de excluir.");
     else if (em) alert("Esta carteira tem compras ou despesas registradas. Exclua esses lançamentos antes.");
     else if (confirm("Excluir esta carteira?")) { estado.carteiras = estado.carteiras.filter(w => w.id !== d.wdel); tudo(); }
   }
@@ -1259,7 +1273,10 @@ document.addEventListener("change", e => {
   else if (e.target.dataset.cp) periodo(e.target.dataset.cp, e.target.value);
   else if (e.target.dataset.cw) {
     const [id,campo] = e.target.dataset.cw.split("|"), w = estado.carteiras.find(x => x.id === id);
-    if (campo === "nome") w.nome = e.target.value.trim() || w.nome; else w.usd = +e.target.value || 0;
+    if (!w) return;
+    if (campo === "nome") w.nome = e.target.value.trim() || w.nome;
+    else if (campo === "provedor") { const provedor = e.target.value.trim(); if (provedor) w.provedor = provedor; else delete w.provedor; }
+    else w.usd = +e.target.value || 0;
     tudo();
   }
   else if (e.target.dataset.nome !== undefined) { const i = +e.target.dataset.nome; estado.config.nomes[i] = e.target.value.trim() || "Pessoa " + (i+1); tudo(); }
@@ -1415,7 +1432,7 @@ function resHTML(r){
     </div>
     <label>De onde sai o dinheiro<select data-fonte="1"><option value="reais"${f==="reais"?" selected":""}>Caixa em reais</option>${wal.length ? `<option value="dolar"${f==="dolar"?" selected":""}>Dólar (carteiras)</option>` : ""}</select></label>
     <div data-wals="1"${f==="dolar" ? "" : " hidden"}>
-      ${wal.map(w => `<div class="wrow"><label class="chk"><input type="checkbox" data-wk="${w.id}"${sel[w.id]!==undefined?" checked":""}> ${esc(w.nome)}</label><span><input type="number" class="pct" step="any" min="0" max="100" inputmode="decimal" data-wp="${w.id}" value="${sel[w.id]!==undefined ? sel[w.id] : ""}"> %</span></div>`).join("")}
+      ${wal.map(w => `<div class="wrow"><label class="chk"><input type="checkbox" data-wk="${w.id}"${sel[w.id]!==undefined?" checked":""}> ${esc(rotuloW(w))}</label><span><input type="number" class="pct" step="any" min="0" max="100" inputmode="decimal" data-wp="${w.id}" value="${sel[w.id]!==undefined ? sel[w.id] : ""}"> %</span></div>`).join("")}
     </div>
     <p class="vazio aviso"></p></div>`;
 }
