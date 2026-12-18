@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const CHAVE = "viagem-londres-v1";
 const NOMES = ["✈️ Passagem principal","🚌 Trecho Curitiba ⇄ São Paulo","🏨 Hospedagem","🎫 Atrações","🍽️ Alimentação","🚇 Transporte local","🛡️ Seguro viagem","📦 Outros gastos"];
-const vazio = () => ({categorias: NOMES.map((n,i) => ({id:"c"+i, nome:n, itens:[]}))});
+const vazio = () => ({categorias: NOMES.map((n,i) => ({id:"c"+i, nome:n, itens:[]})), compras:[], comprasSemeadas:false});
 
 function carregar(){
   try { const t = localStorage.getItem(CHAVE); if (t) return JSON.parse(t); } catch(e) {}
@@ -19,15 +19,15 @@ const nuvemSalvar = (v, agora) => { if (window.fb && window.fb.salvar && v) wind
 function salvar(agora){ if (viagem) { viagem.dados = estado; nuvemSalvar(viagem, agora); } }
 
 // ---- Permissões por seção (vêm da nuvem: viagem._acesso e viagem._dono) ----
-const SECS_UI = ["resumo","roteiro","gastos","despesas","aportes","cambio","ingressos"];
-const secDe = s => s === "ingressos" ? "roteiro" : s;   // o Cofre de ingressos usa a permissão do Roteiro
+const SECS_UI = ["resumo","roteiro","gastos","compras","despesas","aportes","cambio","ingressos"];
+const secDe = s => s === "ingressos" ? "roteiro" : (s === "compras" ? "gastos" : s);   // Cofre usa Roteiro; Lista de compras usa Gastos
 const nivelSecao = s => (viagem && viagem._acesso && viagem._acesso[secDe(s)]) || "editar";   // nenhum | ver | editar
 const ehDono = () => !viagem || viagem._dono !== false;
 function aplicarAcesso(){
   SECS_UI.forEach(s => document.querySelectorAll(`[data-aba="${s}"]`).forEach(b => { b.hidden = nivelSecao(s) === "nenhum"; }));
   document.querySelectorAll('[data-aba="dados"]').forEach(b => { b.hidden = !ehDono(); });
   const m = document.querySelector("[data-mais]");
-  if (m) m.hidden = !(ehDono() || nivelSecao("aportes") !== "nenhum" || nivelSecao("cambio") !== "nenhum");
+  if (m) m.hidden = !(ehDono() || nivelSecao("compras") !== "nenhum" || nivelSecao("aportes") !== "nenhum" || nivelSecao("cambio") !== "nenhum");
   document.querySelectorAll("[data-ev],[data-comp]").forEach(b => { b.hidden = !ehDono(); });
   SECS_UI.forEach(s => {
     const c = $(s), ro = nivelSecao(s) !== "editar";
@@ -80,6 +80,7 @@ function norm(){
   delete g.caixa; delete g.meses;
   if (!Array.isArray(estado.conversoes)) estado.conversoes = [];
   if (!Array.isArray(estado.despesas)) estado.despesas = [];
+  normCompras();
   if (!estado.roteiro || typeof estado.roteiro !== "object") estado.roteiro = {};
   if (!Array.isArray(estado.roteiro.dias)) estado.roteiro.dias = [];
   if (!Array.isArray(estado.roteiro.passes)) estado.roteiro.passes = [];
@@ -190,7 +191,7 @@ function resumo(){
   const avisoRes = avisos.length ? `<p class="vazio" style="color:var(--vermelho)">⚠️ ${avisos.join(" ")}</p>` : "";
   const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><table><tr><th>Carteira</th><th>Saldo</th><th>Reserv.</th><th>Livre</th></tr>${c.carts.map(k => `<tr><td>${esc(k.w.nome)}</td><td>${n2(k.cur)}</td><td>${n2(k.rem)}</td><td><b style="${k.free < -0.005 ? "color:var(--vermelho)" : ""}">${n2(k.free)}</b></td></tr>`).join("")}</table><p class="vazio" style="margin:6px 0 0">Valores em US$.</p>${c.carts.some(k => k.free < -0.005) ? `<p class="vazio">Livre negativo = falta comprar esse dólar para cobrir o que foi reservado na carteira.</p>` : ""}</div>` : "";
   $("resumo").innerHTML =
-   `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "dias para a saída" : dd === 1 ? "dia para a saída" : "Boa viagem!"}</span></div>${ok("gastos") ? anel(pc) : ""}</div>
+   `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "Dias para a saída" : dd === 1 ? "Dia para a saída" : "Boa viagem!"}</span></div>${ok("gastos") ? anel(pc) : ""}</div>
     ${avisoSecreto}
     ${ok("gastos") ? `<div class="cards">
       <div class="card"><small>Total estimado</small><b>${R(c.T)}</b></div>
@@ -231,12 +232,12 @@ function aportes(){
   const ar = estado.aportes.reduce((x,a) => x+totA(a), 0), meta = c.T, pc = meta ? Math.min(100, Math.round(ar/meta*100)) : 0;
   const mes = a => {
     const st = a.mes === mA ? "atual" : (ehMes(a.mes) && a.mes < mA ? "passado" : "futuro");
-    const chip = st === "atual" ? `<span class="chip ok">Mês atual</span>` : (st === "futuro" && !totA(a) ? `<span class="chip">a juntar</span>` : "");
+    const chip = st === "atual" ? `<span class="chip ok">Mês atual</span>` : (st === "futuro" && !totA(a) ? `<span class="chip">A juntar</span>` : "");
     return `<div class="mes ${st}"><div class="topo"><span class="tit"><b>${esc(rm(a))}</b>${chip}</span><b class="mtot" id="at_${a.id}">${R(totA(a))}</b></div>
       <div class="cfg">${g.nomes.map((n,i) => `<label>${esc(n)}<input type="number" step="any" inputmode="decimal" data-ap="${a.id}|${i}" value="${a.v[i] || ""}" placeholder="0"></label>`).join("")}</div></div>`;
   };
   $("aportes").innerHTML =
-   `<div class="hero md"><div><small>💰 Total arrecadado</small><b id="tt">${R(ar)}</b><small id="ap_pct">${meta ? pc + "% do custo estimado de " + R(meta) : "soma dos aportes de todas as pessoas"}</small></div><span id="ap_anel">${meta ? anel(pc) : ""}</span></div>
+   `<div class="hero md"><div><small>💰 Total arrecadado</small><b id="tt">${R(ar)}</b><small id="ap_pct">${meta ? pc + "% do custo estimado de " + R(meta) : "Soma dos aportes de todas as pessoas"}</small></div><span id="ap_anel">${meta ? anel(pc) : ""}</span></div>
     <div class="cards">${g.nomes.map((n,i) => `<div class="card"><small>${esc(n)}</small><b id="tc_${i}"></b></div>`).join("")}</div>
     <div class="card"><h2>📅 Aportes mensais</h2>
       <p class="vazio">Informe quanto cada pessoa depositou em cada mês. Editar um mês não altera os outros. Meses a partir do mês atual, ainda sem valor, contam como meses restantes.</p>
@@ -255,7 +256,7 @@ function aportesTotais(){
   estado.config.nomes.forEach((n,i) => { const e = $("tc_"+i); if (e) e.textContent = R(estado.aportes.reduce((x,a) => x+(+a.v[i]||0), 0)); });
   const ar = estado.aportes.reduce((x,a) => x+totA(a), 0), meta = calc().T, pc = meta ? Math.min(100, Math.round(ar/meta*100)) : 0;
   if ($("tt")) $("tt").textContent = R(ar);
-  if ($("ap_pct")) $("ap_pct").textContent = meta ? pc + "% do custo estimado de " + R(meta) : "soma dos aportes de todas as pessoas";
+  if ($("ap_pct")) $("ap_pct").textContent = meta ? pc + "% do custo estimado de " + R(meta) : "Soma dos aportes de todas as pessoas";
   if ($("ap_anel")) $("ap_anel").innerHTML = meta ? anel(pc) : "";
 }
 
@@ -280,7 +281,7 @@ function dolar(){
   const hoje = new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
   const ini = n => esc(String(n || "?").trim().charAt(0).toUpperCase());
   $("dolar_a").innerHTML =
-   `<div class="hero md"><div><small>💵 Saldo em dólar</small><b>${U(c.usdTot)}</b><small>${g.cotacao > 0 ? "≈ " + R(c.usdTot*g.cotacao) + " na cotação de " + R(g.cotacao) : "defina a cotação no Resumo"}</small></div><div class="lado"><small>Cotação média</small><b>${R(med)}</b><small>${cv.length} ${cv.length === 1 ? "compra" : "compras"}</small></div></div>
+   `<div class="hero md"><div><small>💵 Saldo em dólar</small><b>${U(c.usdTot)}</b><small>${g.cotacao > 0 ? "≈ " + R(c.usdTot*g.cotacao) + " na cotação de " + R(g.cotacao) : "Defina a cotação no Resumo"}</small></div><div class="lado"><small>Cotação média</small><b>${R(med)}</b><small>${cv.length} ${cv.length === 1 ? "compra" : "compras"}</small></div></div>
     <div class="cards"><div class="card"><small>Total comprado</small><b>${U(totU)}</b></div><div class="card k-ok"><small>Total em reais</small><b>${R(totR)}</b></div></div>`;
   $("dolar").innerHTML =
    `<div class="card"><h2>👛 Carteiras em dólar</h2>
@@ -436,12 +437,12 @@ async function despAuto(forcar){
   dp.man = false;
   const a = await obterTaxa(dp.moeda, "USD");
   if (a) { dp.tu = a.rate; dp.infoU = a.cache ? `última salva (${fmt(a.date)})` : (a.date ? `automática (${fmt(a.date)})` : "1 para 1"); }
-  else { dp.tu = 0; dp.infoU = "indisponível, digite manualmente"; }
-  if (!forcar && estado.config.cotacao > 0) { dp.tb = estado.config.cotacao; dp.infoB = "cotação do dólar do Resumo"; }
+  else { dp.tu = 0; dp.infoU = "Indisponível, digite manualmente"; }
+  if (!forcar && estado.config.cotacao > 0) { dp.tb = estado.config.cotacao; dp.infoB = "Cotação do dólar do Resumo"; }
   else {
     const b = await obterTaxa("USD", "BRL");
     if (b) { dp.tb = b.rate; dp.infoB = b.cache ? `última salva (${fmt(b.date)})` : `automática (${fmt(b.date)})`; }
-    else { dp.tb = 0; dp.infoB = "indisponível, digite manualmente"; }
+    else { dp.tb = 0; dp.infoB = "Indisponível, digite manualmente"; }
   }
   despCampos();
 }
@@ -465,7 +466,7 @@ function despesas(){
   const grupos = [];
   ord.forEach(d => { const k = d.data || ""; let g = grupos.find(x => x.k === k); if (!g) { g = {k, l: []}; grupos.push(g); } g.l.push(d); });
   $("dp_topo").innerHTML =
-   `<div class="hero md"><div><small>💵 Dólar restante</small><b>${U(rest)}</b><small>${cot > 0 ? "≈ " + R(rest*cot) : "defina a cotação no Resumo"}</small></div><div class="lado"><small>Gasto na viagem</small><b>${R(totB)}</b><small>${U(totU)}</small></div></div>
+   `<div class="hero md"><div><small>💵 Dólar restante</small><b>${U(rest)}</b><small>${cot > 0 ? "≈ " + R(rest*cot) : "Defina a cotação no Resumo"}</small></div><div class="lado"><small>Gasto na viagem</small><b>${R(totB)}</b><small>${U(totU)}</small></div></div>
     ${estado.carteiras.length > 1 ? `<div class="cards">${estado.carteiras.map(w => `<div class="card"><small>Carteira ${esc(w.nome)}</small><b>${U(saldoW(w,true))}</b>${cot > 0 ? `<small>≈ ${R(saldoW(w,true)*cot)}</small>` : ""}${(c.carts.find(k => k.w.id === w.id) || {rem:0}).rem > 0.005 ? `<small>🔖 reservado ${U(c.carts.find(k => k.w.id === w.id).rem)}</small>` : ""}</div>`).join("")}</div>` : ""}`;
   $("dp_lista").innerHTML =
    `<div class="card"><h2>🗂️ Por categoria</h2>
@@ -521,13 +522,13 @@ function roteiro(){
     const nPass = pe ? d.itens.filter(i => inc(i,pe)).length : 0, aParte = soma(pe ? d.itens.filter(i => !inc(i,pe)) : d.itens);
     return `<section class="dia">
       <div class="topo"><h2>${rotuloDia(d)}${d.titulo ? " – " + esc(d.titulo) : ""}</h2><button class="st" data-rdia="${d.id}" aria-label="Editar dia">✎</button></div>
-      <div class="resdia"><span class="pill">📍 ${d.itens.length} ${d.itens.length === 1 ? "parada" : "paradas"}</span>${pe ? `<span class="pill">🎟 ${nPass} no passe</span>` : ""}<span class="pill">💷 ${L(aParte)}${pe ? " à parte" : ""}</span></div>
+      <div class="resdia"><span class="pill">📍 ${d.itens.length} ${d.itens.length === 1 ? "parada" : "paradas"}</span>${pe ? `<span class="pill">🎟 ${nPass} No passe</span>` : ""}<span class="pill">💷 ${L(aParte)}${pe ? " À parte" : ""}</span></div>
       ${ord.length ? ord.map((i,k) => `<div class="par"><div class="trilha"><div class="pin ${i.res ? "r-" + i.res : "r-0"}">${k+1}</div>${k < ord.length-1 ? `<div class="linha"></div>` : ""}</div>
         <div class="pcard"><div>
           <button class="nome" data-ritem="${d.id}|${i.id}"><span class="hora">${esc(i.hora||"")}</span>${i.secreto ? "🔒 " : ""}${esc(i.nome)}</button>
-          <div class="chips">${i.res ? `<span class="chip rs-${i.res}">${RES[i.res]}</span>` : ""}${i.ing ? (linkOk(i.ing.link) ? `<a class="chip ok" href="${esc(i.ing.link.trim())}" target="_blank" rel="noopener noreferrer">🎫 Ingresso</a>` : `<span class="chip">🎫 sem link</span>`) : ""}${chipsDe(i).map(p => `<button class="chip ${inc(i,p) ? "ok" : ""}" data-pc="${d.id}|${i.id}|${p.id}">${esc(p.nome)} ${inc(i,p) ? "☑" : "☐"}</button>`).join("")}</div>
+          <div class="chips">${i.res ? `<span class="chip rs-${i.res}">${RES[i.res]}</span>` : ""}${i.ing ? (linkOk(i.ing.link) ? `<a class="chip ok" href="${esc(i.ing.link.trim())}" target="_blank" rel="noopener noreferrer">🎫 Ingresso</a>` : `<span class="chip">🎫 Sem link</span>`) : ""}${chipsDe(i).map(p => `<button class="chip ${inc(i,p) ? "ok" : ""}" data-pc="${d.id}|${i.id}|${p.id}">${esc(p.nome)} ${inc(i,p) ? "☑" : "☐"}</button>`).join("")}</div>
           ${i.duracao || i.obs ? `<small class="vazio" style="display:block;margin-top:4px">${esc(i.duracao||"")}${i.duracao && i.obs ? " · " : ""}${lk(i.obs||"")}</small>` : ""}</div>
-          <span class="preco">${+i.preco <= 0 ? "Gratuito" : pe && inc(i,pe) ? "no passe" : L(tot(i))}</span></div></div>`).join("") : `<p class="vazio">Nenhuma parada neste dia.</p>`}
+          <span class="preco">${+i.preco <= 0 ? "Gratuito" : pe && inc(i,pe) ? "No passe" : L(tot(i))}</span></div></div>`).join("") : `<p class="vazio">Nenhuma parada neste dia.</p>`}
       <button class="st" data-radd="${d.id}">+ Item</button>
     </section>`;
   };
@@ -571,7 +572,7 @@ function ingressos(){
   const comLink = x => linkOk(x.link);
   const passa = (txt, x) => (!q || txt.toLowerCase().includes(q)) && (!f || (f === "com") === comLink(x));
   const linha = (titulo, sub, x, acao) => `<div class="ing"><div class="ing-t"><b>${titulo}</b>${sub ? `<small class="vazio" style="display:block">${sub}</small>` : ""}${x.nota ? `<small class="vazio" style="display:block">${esc(x.nota)}</small>` : ""}</div>
-      <div class="dir">${comLink(x) ? `<a class="btn" href="${esc(x.link.trim())}" target="_blank" rel="noopener noreferrer">Abrir</a>` : `<span class="chip">sem link</span>`}${acao}</div></div>`;
+      <div class="dir">${comLink(x) ? `<a class="btn" href="${esc(x.link.trim())}" target="_blank" rel="noopener noreferrer">Abrir</a>` : `<span class="chip">Sem link</span>`}${acao}</div></div>`;
   const porDia = dias.map(d => {
     const its = d.itens.filter(i => i.ing && passa([i.nome, d.titulo || "", rotuloDia(d), i.ing.nota || ""].join(" "), i.ing)).sort((a,b) => chaveHora(a).localeCompare(chaveHora(b)));
     return its.length ? `<div class="dia-h"><span>${rotuloDia(d)}${d.titulo ? " – " + esc(d.titulo) : ""}</span><span>${its.length}</span></div>
@@ -697,6 +698,231 @@ function editarPasse(id){
   tudo();
 }
 
+// ---- Lista de compras ----
+// Fica em estado.compras e é gravada no documento/permissão de Gastos (ver firebase.js).
+// Assim, viagens antigas sem o campo abrem normalmente e não é preciso criar regra nova no Firestore.
+const COMPRA_STATUS = {pesquisar:"Pesquisar", quero:"Quero comprar", comprado:"Comprado", desistiu:"Desistiu"};
+const COMPRA_PRIORIDADE = {obrigatorio:"Obrigatório", quero:"Quero muito", "se-sobrar":"Se sobrar dinheiro"};
+let compraEd = null, compraFiltro = "";
+
+function numeroBR(v){
+  if (v == null) return null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  let t = String(v).trim().replace(/[£\s]/g, "");
+  if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const n = Number(t);
+  return Number.isFinite(n) ? n : NaN;
+}
+const compraQtd = i => { const q = numeroBR(i && i.qtd); return q != null && q > 0 ? q : 1; };
+const compraValor = (i, campo) => { const v = numeroBR(i && i[campo]); return v != null && v >= 0 ? v : null; };
+function compraTotais(lista){
+  const itens = Array.isArray(lista) ? lista : [];
+  let estimadoAtivos = 0, comprado = 0, restante = 0;
+  itens.forEach(i => {
+    if (!i || i.status === "desistiu") return;
+    const q = compraQtd(i), est = compraValor(i, "estimado"), pago = compraValor(i, "pago");
+    if (i.status === "comprado") {
+      comprado += q * (pago != null ? pago : (est || 0));
+      estimadoAtivos += q * (est != null ? est : (pago || 0));
+    } else {
+      restante += q * (est || 0);
+      estimadoAtivos += q * (est || 0);
+    }
+  });
+  return {estimadoAtivos, comprado, restante, projetado: comprado + restante};
+}
+function itensSugeridosCompras(){
+  const base = [
+    ["Blusa do Harry Potter","p0","Loja Harry Potter (Studio Tour, Plataforma 9¾ ou Oxford Street)","2027-02-09","quero",1,null,null,"Escolher conforme modelo e preço."],
+    ["Camiseta do Harry Potter","p0","Loja Harry Potter (Studio Tour, Plataforma 9¾ ou Oxford Street)","2027-02-09","quero",1,null,null,"Escolher conforme modelo e preço."],
+    ["Camiseta da M&M's","p0","M&M's World, Leicester Square","2027-02-08","quero",1,null,null,""],
+    ["Lego temático de Londres","p0","LEGO Store, Leicester Square","2027-02-08","quero",1,null,null,"Conferir o tamanho para a mala de mão."],
+    ["Ímãs e chaveiros de Londres","casal","Lojas de souvenirs","2027-02-12","quero",1,null,null,"Quantidade a definir durante a viagem."],
+    ["Óculos Meta","p0","Sunglass Hut, Oxford Street","2027-02-08","quero",1,409,null,"Comparar modelo, cor e tipo de lente na loja."],
+    ["Perfume Creed Himalaya","p0","Creed, Mayfair","2027-02-08","quero",1,220,310,"Preço estimado do frasco de 50 ml; máximo corresponde ao de 100 ml. Conferir o limite de líquidos da mala de mão."],
+    ["Flat cap de tweed","p0","Loja de chapéus em Londres","2027-02-11","quero",2,35,40,"Provavelmente 2, talvez 3 conforme o preço; um deles é para o tio."],
+    ["Globo de neve pequeno","casal","Loja de souvenirs","2027-02-12","quero",1,null,null,"Só comprar se o volume impresso na caixa for de até 100 ml, por causa da mala de mão."],
+    ["Bule e canequinha da Disney","casal","Disney Store, Oxford Street","2027-02-11","quero",1,null,null,"Provavelmente Madame Samovar e Zip, de A Bela e a Fera, se encontrar."],
+    ["Pijama de inverno","p0","Primark, Oxford Street","2027-02-11","quero",1,null,null,"Procurar um parecido com o trazido dos Estados Unidos."],
+    ["Brinquedo ou lembrancinha da Hamleys","casal","Hamleys, Regent Street","2027-02-11","se-sobrar",1,null,null,"Escolher na loja, conforme o dinheiro restante."],
+    ["Tênis Nike","p0","Nike, Oxford Circus","2027-02-11","se-sobrar",1,null,null,"Só se o preço compensar."],
+    ["Jogo de tabuleiro","casal","Orcs Nest ou Waterstones","2027-02-12","se-sobrar",1,null,null,"Item de oportunidade, conforme o dinheiro restante e o espaço na mala de mão."]
+  ];
+  return base.map((x, i) => ({id:"sugerido-" + (i + 1), nome:x[0], para:x[1], loja:x[2], dia:x[3], prioridade:x[4], qtd:x[5], estimado:x[6], maximo:x[7], status:"pesquisar", pago:null, link:"", obs:x[8], sugerido:true}));
+}
+function normCompras(){
+  const tinhaLista = Array.isArray(estado.compras);
+  if (!tinhaLista) {
+    const nomeViagem = viagem ? String(viagem.nome || "") + " " + String(viagem.destino || "") : "";
+    if (!estado.comprasSemeadas && /londres/i.test(nomeViagem)) {
+      estado.compras = itensSugeridosCompras();
+      estado.comprasSemeadas = true;
+    } else estado.compras = [];
+  } else if (estado.compras.length) estado.comprasSemeadas = true;
+  const ids = new Set();
+  estado.compras = estado.compras.filter(i => i && typeof i === "object").map((i, idx) => {
+    let id = String(i.id || ("compra-" + (idx + 1)));
+    while (ids.has(id)) id += "-" + (idx + 1);
+    ids.add(id);
+    const limpo = v => v == null ? null : (numeroBR(v) >= 0 ? numeroBR(v) : null);
+    return {
+      id,
+      nome: String(i.nome || "Item sem nome"),
+      para: String(i.para || "p0"),
+      loja: String(i.loja || ""),
+      dia: /^\d{4}-\d{2}-\d{2}$/.test(i.dia || "") ? i.dia : "",
+      prioridade: ["obrigatorio","quero","se-sobrar"].includes(i.prioridade) ? i.prioridade : "quero",
+      qtd: (() => { const q = numeroBR(i.qtd); return q != null && q > 0 ? q : 1; })(),
+      estimado: limpo(i.estimado),
+      maximo: limpo(i.maximo),
+      status: ["pesquisar","quero","comprado","desistiu"].includes(i.status) ? i.status : "pesquisar",
+      pago: limpo(i.pago),
+      link: String(i.link || ""),
+      obs: String(i.obs || ""),
+      sugerido: !!i.sugerido
+    };
+  });
+}
+const nomeParaCompra = para => {
+  if (para === "casal") return "Casal";
+  if (para === "presente") return "Presente";
+  const m = /^p(\d+)$/.exec(para || "");
+  return m ? (estado.config.nomes[+m[1]] || ("Pessoa " + (+m[1] + 1))) : "Não definido";
+};
+const libra = v => v == null ? "—" : M(v, "GBP");
+function compras(){
+  const el = $("compras");
+  if (!el) return;
+  const lista = estado.compras || [], t = compraTotais(lista);
+  const ordemStatus = {pesquisar:0, quero:1, comprado:2, desistiu:3};
+  const ordemPrioridade = {obrigatorio:0, quero:1, "se-sobrar":2};
+  const visiveis = lista.filter(i => !compraFiltro || (compraFiltro === "ativos" ? i.status !== "desistiu" : i.status === compraFiltro))
+    .sort((a,b) => (ordemStatus[a.status] - ordemStatus[b.status]) || String(a.dia || "9999").localeCompare(String(b.dia || "9999")) || (ordemPrioridade[a.prioridade] - ordemPrioridade[b.prioridade]) || a.nome.localeCompare(b.nome, "pt-BR"));
+  const faltamSugeridos = itensSugeridosCompras().some(s => !lista.some(i => i.id === s.id));
+  const linha = i => {
+    const q = compraQtd(i), est = compraValor(i, "estimado"), pago = compraValor(i, "pago");
+    const principal = i.status === "comprado" ? (pago != null ? pago : est) : est;
+    return `<div class="compra-item ${i.status}">
+      <div>
+        <button class="nome" data-compra-nome="${esc(i.id)}">${esc(i.nome)}</button>
+        <div class="compra-meta">
+          <span class="chip s-${i.status}">${COMPRA_STATUS[i.status]}</span>
+          <span class="chip p-${i.prioridade}">${COMPRA_PRIORIDADE[i.prioridade]}</span>
+          <span class="chip">Para: ${esc(nomeParaCompra(i.para))}</span>
+          ${q !== 1 ? `<span class="chip">Qtd.: ${q.toLocaleString("pt-BR")}</span>` : ""}
+          ${i.dia ? `<span class="chip">Dia: ${fmt(i.dia)}</span>` : ""}
+          ${i.loja ? `<span class="chip">${esc(i.loja)}</span>` : ""}
+        </div>
+        ${i.obs ? `<small class="vazio" style="display:block;margin-top:6px">${esc(i.obs)}</small>` : ""}
+        <div class="compra-acoes">
+          <button class="st" data-compra-editar="${esc(i.id)}">Editar</button>
+          ${i.status !== "comprado" && i.status !== "desistiu" ? `<button class="st" data-compra-status="${esc(i.id)}">Marcar comprado</button>` : ""}
+          ${i.status === "comprado" ? `<button class="st" data-compra-status="${esc(i.id)}">Voltar para quero comprar</button>` : ""}
+          ${linkOk(i.link) ? `<a class="st" href="${esc(i.link.trim())}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Abrir link</a>` : ""}
+        </div>
+      </div>
+      <div class="compra-precos">
+        <b>${principal == null ? "Sem preço" : libra(q * principal)}</b>
+        ${q !== 1 && principal != null ? `<small>${libra(principal)} cada</small>` : ""}
+        ${i.status === "comprado" && pago != null && est != null ? `<small>Estimado: ${libra(q * est)}</small>` : ""}
+        ${compraValor(i, "maximo") != null ? `<small>Máximo: ${libra(q * compraValor(i, "maximo"))}</small>` : ""}
+      </div>
+    </div>`;
+  };
+  el.innerHTML =
+   `<div class="hero md"><div><small>🛍️ Lista de compras</small><b>${libra(t.projetado)}</b><small>Total projetado em libras</small></div><div class="lado"><small>Restante estimado</small><b>${libra(t.restante)}</b></div></div>
+    <div class="cards">
+      <div class="card"><small>Estimado dos itens ativos</small><b>${libra(t.estimadoAtivos)}</b></div>
+      <div class="card k-ok"><small>Já comprado</small><b>${libra(t.comprado)}</b></div>
+      <div class="card k-pend"><small>Restante estimado</small><b>${libra(t.restante)}</b></div>
+    </div>
+    <div class="card">
+      <div class="topo"><h2>Itens</h2><span class="vazio">${lista.length} ${lista.length === 1 ? "item" : "itens"}</span></div>
+      <div class="cfg"><label>Mostrar<select id="compra_filtro">
+        <option value="">Todos</option><option value="ativos">Ativos</option>
+        ${Object.keys(COMPRA_STATUS).map(k => `<option value="${k}"${compraFiltro === k ? " selected" : ""}>${COMPRA_STATUS[k]}</option>`).join("")}
+      </select></label></div>
+      ${visiveis.length ? visiveis.map(linha).join("") : `<p class="vazio">Nenhum item neste filtro.</p>`}
+      <button class="add" data-compra-add="1">+ Adicionar item</button>
+      ${faltamSugeridos ? `<button class="add" data-compra-sugeridos="1">Adicionar itens sugeridos que faltam</button>` : ""}
+      <p class="vazio">Itens marcados como “Desistiu” não entram nos totais. Marcar como comprado não lança gasto automaticamente; o primeiro lançamento em Gastos continua sendo revisado separadamente.</p>
+    </div>`;
+  const filtro = $("compra_filtro");
+  filtro.value = compraFiltro;
+  filtro.addEventListener("change", () => { compraFiltro = filtro.value; compras(); aplicarAcesso(); });
+}
+function opcoesParaCompra(selecionado){
+  const pessoas = estado.config.nomes.map((n, i) => ["p" + i, n]);
+  return [["", "Não definido"], ...pessoas, ["casal", "Casal"], ["presente", "Presente"]]
+    .map(([v, t]) => `<option value="${v}"${v === selecionado ? " selected" : ""}>${esc(t)}</option>`).join("");
+}
+const textoNumero = v => v == null ? "" : String(v).replace(".", ",");
+function abrirCompra(id){
+  compraEd = id ? estado.compras.find(i => i.id === id) : null;
+  const i = compraEd || {nome:"", para:"p0", loja:"", dia:"", prioridade:"quero", qtd:1, estimado:null, maximo:null, status:"pesquisar", pago:null, link:"", obs:""};
+  $("dc_titulo").textContent = compraEd ? "Editar item da lista" : "Novo item da lista";
+  $("dc_nome").value = i.nome || "";
+  $("dc_para").innerHTML = opcoesParaCompra(i.para || "p0");
+  $("dc_qtd").value = textoNumero(compraQtd(i));
+  $("dc_loja").value = i.loja || "";
+  $("dc_dia").value = i.dia || "";
+  $("dc_prioridade").value = i.prioridade || "quero";
+  $("dc_estimado").value = textoNumero(compraValor(i, "estimado"));
+  $("dc_maximo").value = textoNumero(compraValor(i, "maximo"));
+  $("dc_status").value = i.status || "pesquisar";
+  $("dc_pago").value = textoNumero(compraValor(i, "pago"));
+  $("dc_link").value = i.link || "";
+  $("dc_obs").value = i.obs || "";
+  $("dc_excluir").hidden = !compraEd;
+  $("dcompra").showModal();
+}
+function lerPrecoCompra(id, rotulo){
+  const v = numeroBR($(id).value);
+  if (Number.isNaN(v) || (v != null && v < 0)) { alert("Informe um valor válido para " + rotulo + ". Use vírgula para os centavos, por exemplo 39,90."); $(id).focus(); return undefined; }
+  return v;
+}
+$("dc_salvar").onclick = () => {
+  const nome = $("dc_nome").value.trim();
+  if (!nome) { $("dc_nome").focus(); return; }
+  const qtd = numeroBR($("dc_qtd").value);
+  if (qtd == null || Number.isNaN(qtd) || qtd <= 0) { alert("Informe uma quantidade maior que zero."); $("dc_qtd").focus(); return; }
+  const estimado = lerPrecoCompra("dc_estimado", "o preço estimado"); if (estimado === undefined) return;
+  const maximo = lerPrecoCompra("dc_maximo", "o preço máximo"); if (maximo === undefined) return;
+  const pago = lerPrecoCompra("dc_pago", "o preço pago"); if (pago === undefined) return;
+  const link = $("dc_link").value.trim();
+  if (link && !linkOk(link)) { alert("O link precisa começar com https://"); $("dc_link").focus(); return; }
+  const item = compraEd || {id:"compra-" + Date.now()};
+  Object.assign(item, {
+    nome, para:$("dc_para").value, qtd, loja:$("dc_loja").value.trim(), dia:$("dc_dia").value,
+    prioridade:$("dc_prioridade").value, estimado, maximo, status:$("dc_status").value, pago,
+    link, obs:$("dc_obs").value.trim()
+  });
+  if (!compraEd) estado.compras.push(item);
+  $("dcompra").close(); tudo();
+};
+$("dc_cancelar").onclick = () => $("dcompra").close();
+$("dc_excluir").onclick = () => {
+  if (!compraEd || !confirm("Excluir este item da lista de compras?")) return;
+  estado.compras = estado.compras.filter(i => i !== compraEd);
+  $("dcompra").close(); tudo();
+};
+function alternarCompra(id){
+  const i = estado.compras.find(x => x.id === id);
+  if (!i) return;
+  i.status = i.status === "comprado" ? "quero" : "comprado";
+  tudo();
+}
+function adicionarSugeridos(){
+  const existentes = new Set(estado.compras.map(i => i.id));
+  const novos = itensSugeridosCompras().filter(i => !existentes.has(i.id));
+  if (!novos.length) { alert("Os itens sugeridos já estão na lista."); return; }
+  estado.compras.push(...novos);
+  estado.comprasSemeadas = true;
+  tudo();
+}
+
 function gastos(){
   $("gastos").innerHTML = estado.categorias.map(c =>
    `<section class="card">
@@ -711,14 +937,14 @@ function gastos(){
     </section>`).join("");
 }
 
-function redesenhar(){ resumo(); gastos(); roteiro(); aportes(); dolar(); despesas(); ingressos(); aplicarAcesso(); }
+function redesenhar(){ resumo(); gastos(); compras(); roteiro(); aportes(); dolar(); despesas(); ingressos(); aplicarAcesso(); }
 function tudo(){ salvar(); redesenhar(); }
 
 function abas(a){
   if (a === "dados" && !ehDono()) return;
   if (a !== "dados" && nivelSecao(a) === "nenhum" && SECS_UI.some(s => nivelSecao(s) !== "nenhum")) return;
-  ["resumo","gastos","roteiro","aportes","cambio","despesas","ingressos","dados"].forEach(x => { $(x).hidden = x!==a; });
-  document.querySelectorAll("#abas button, #mais button").forEach(b => b.classList.toggle("on", b.dataset.aba===a || (!!b.dataset.mais && ["aportes","cambio","dados"].includes(a))));
+  ["resumo","gastos","compras","roteiro","aportes","cambio","despesas","ingressos","dados"].forEach(x => { $(x).hidden = x!==a; });
+  document.querySelectorAll("#abas button, #mais button").forEach(b => b.classList.toggle("on", b.dataset.aba===a || (!!b.dataset.mais && ["compras","aportes","cambio","dados"].includes(a))));
   $("mais").hidden = true; window.scrollTo(0, 0);
 }
 
@@ -750,6 +976,10 @@ document.addEventListener("click", e => {
   else if (d.st) abrirSituacao(...d.st.split("|"));
   else if (d.ed) abrir(...d.ed.split("|"));
   else if (d.add) abrir(d.add);
+  else if (d.compraAdd) abrirCompra(null);
+  else if (d.compraEditar || d.compraNome) abrirCompra(d.compraEditar || d.compraNome);
+  else if (d.compraStatus) alternarCompra(d.compraStatus);
+  else if (d.compraSugeridos) adicionarSugeridos();
   else if (b.id === "cv_add") addCv();
   else if (b.id === "dp_add") addDesp();
   else if (b.id === "dp_auto") despAuto(true);
@@ -820,10 +1050,11 @@ $("arq").onchange = e => {
   const r = new FileReader();
   r.onload = () => {
     try { const d = JSON.parse(r.result); if (Array.isArray(d.categorias)) estado = d;
-      else if (d.aportes || d.conversoes || d.roteiro) {
+      else if (d.aportes || d.conversoes || d.roteiro || Array.isArray(d.compras)) {
         if (d.roteiro) estado.roteiro = d.roteiro;
         if (d.aportes) estado.aportes = d.aportes;
         if (d.conversoes) estado.conversoes = d.conversoes;
+        if (Array.isArray(d.compras)) { estado.compras = d.compras; estado.comprasSemeadas = !!d.comprasSemeadas; }
         estado.config = Object.assign(estado.config, d.config || {});
       }
       else throw 0;
@@ -862,7 +1093,7 @@ function contagem(saida){
   const [a,m,d] = saida.split("-").map(Number);
   return Math.round((new Date(a,m-1,d) - h) / 864e5);
 }
-const txtDias = n => n>1 ? n+" dias para a saída" : n===1 ? "1 dia para a saída" : "Boa viagem!";
+const txtDias = n => n>1 ? n+" Dias para a saída" : n===1 ? "1 Dia para a saída" : "Boa viagem!";
 
 const uid = () => "g" + Math.random().toString(36).slice(2,8);
 function emblemaImg(v, n){
@@ -874,14 +1105,14 @@ function emblemaImg(v, n){
   return `<svg viewBox="0 0 220 220" role="img" aria-label="${txtDias(n)}"><defs><clipPath id="${id}">${forma}</clipPath><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".78"/></linearGradient></defs>
     <g clip-path="url(#${id})"><image href="${i.src}" x="${x}" y="${y}" width="${W}" height="${H}"/><rect x="0" y="95" width="220" height="125" fill="url(#${id}g)"/></g>${borda}
     <text x="110" y="162" text-anchor="middle" font-size="46" font-weight="800" fill="#fff">${n>0 ? n : "✈"}</text>
-    <text x="110" y="188" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">${n>1 ? "dias para a saída" : n===1 ? "dia para a saída" : "Boa viagem!"}</text></svg>`;
+    <text x="110" y="188" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">${n>1 ? "Dias para a saída" : n===1 ? "Dia para a saída" : "Boa viagem!"}</text></svg>`;
 }
 
 function emblema(v, n){
   if (v.forma && v.forma.startsWith("imagem") && v.img) return emblemaImg(v, n);
-  const num = n>0 ? n : "✈", c1 = v.cor1, c2 = v.cor2, leg = n>1 ? "dias" : n===1 ? "dia" : "";
+  const num = n>0 ? n : "✈", c1 = v.cor1, c2 = v.cor2, leg = n>1 ? "Dias" : n===1 ? "Dia" : "";
   let f;
-  if (v.forma === "roundel") f = `<circle cx="110" cy="110" r="92" fill="none" stroke="${c1}" stroke-width="20"/><text x="110" y="98" text-anchor="middle" font-size="58" font-weight="800" fill="var(--texto)">${num}</text><rect x="4" y="106" width="212" height="36" fill="${c2}"/><text x="110" y="131" text-anchor="middle" font-size="19" font-weight="700" fill="#fff">${n>1 ? "dias para a saída" : n===1 ? "dia para a saída" : "Boa viagem!"}</text>`;
+  if (v.forma === "roundel") f = `<circle cx="110" cy="110" r="92" fill="none" stroke="${c1}" stroke-width="20"/><text x="110" y="98" text-anchor="middle" font-size="58" font-weight="800" fill="var(--texto)">${num}</text><rect x="4" y="106" width="212" height="36" fill="${c2}"/><text x="110" y="131" text-anchor="middle" font-size="19" font-weight="700" fill="#fff">${n>1 ? "Dias para a saída" : n===1 ? "Dia para a saída" : "Boa viagem!"}</text>`;
   else if (v.forma === "circulo") f = `<circle cx="110" cy="110" r="100" fill="${c1}"/><text x="110" y="125" text-anchor="middle" font-size="78" font-weight="800" fill="${c2}">${num}</text><text x="110" y="160" text-anchor="middle" font-size="22" font-weight="700" fill="${c2}">${leg}</text>`;
   else f = `<circle cx="110" cy="110" r="92" fill="none" stroke="${c1}" stroke-width="18"/><text x="110" y="125" text-anchor="middle" font-size="70" font-weight="800" fill="var(--texto)">${num}</text><text x="110" y="156" text-anchor="middle" font-size="22" font-weight="700" fill="${c2}">${leg}</text>`;
   return `<svg viewBox="0 0 220 220" role="img" aria-label="${txtDias(n)}">${f}</svg>`;
@@ -1066,7 +1297,7 @@ document.addEventListener("input", e => {
 // ---- Guardas: sem permissão de edição, as ações que alteram dados são ignoradas ----
 function secaoDoClique(b){
   const d = b.dataset;
-  if (d.st || d.ed || d.add) return "gastos";
+  if (d.st || d.ed || d.add || d.compraAdd || d.compraEditar || d.compraNome || d.compraStatus || d.compraSugeridos) return "compras";
   if (b.id === "cv_add" || d.dc || d.wadd || d.wdel) return "cambio";
   if (b.id === "dp_add" || d.dd) return "despesas";
   if (d.rmapa || d.rdia || d.rnd || d.ritem || d.radd || d.rpa || d.rpe || d.rpx !== undefined || d.pc || d.dgadd || d.dged) return "roteiro";
@@ -1089,7 +1320,7 @@ document.addEventListener("change", e => {
 }, true);
 
 // ---- Compartilhar (só o dono): convidar por e-mail e escolher o que cada pessoa vê ou edita ----
-const NOMES_PERM = [["resumo","Resumo"],["gastos","Gastos"],["roteiro","Roteiro"],["aportes","Aportes"],["cambio","Câmbio"],["despesas","Despesas"]];
+const NOMES_PERM = [["resumo","Resumo"],["gastos","Gastos e lista de compras"],["roteiro","Roteiro"],["aportes","Aportes"],["cambio","Câmbio"],["despesas","Despesas"]];
 let dcLista = [];
 const selNivel = (valor, attrs) => `<select ${attrs}>${[["nenhum","Sem acesso"],["ver","Só ver"],["editar","Editar"]].map(([v,t]) => `<option value="${v}"${v===valor?" selected":""}>${t}</option>`).join("")}</select>`;
 function dcRender(){
@@ -1147,7 +1378,7 @@ document.addEventListener("fb-remoto", e => {
   const nv = e.detail.viagem;
   if (!viagem || viagem.id !== nv.id) { e.detail.tratado = true; return; }
   const ae = document.activeElement;
-  const ocupado = ["dv","di","dy","dlg"].some(i => $(i).open) ||
+  const ocupado = ["dv","di","dy","dlg","dcompra"].some(i => $(i).open) ||
     (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && $("viagem").contains(ae));
   if (ocupado) return;   // o firebase.js tenta de novo em instantes
   Object.assign(viagem, nv); estado = viagem.dados; norm();

@@ -208,3 +208,33 @@ dialog.dgrande[open]{display:flex;flex-direction:column;width:96vw;max-width:110
 .dm-ac .btn{margin-top:0;padding:8px 12px}
 dialog.dgrande iframe{flex:1;min-height:0;width:100%;border:0;border-radius:10px;background:#0b1226}
 .dm-aviso{margin:0;font-size:.8rem}
+
+/* ---- Lista de compras e rodapé ---- */
+.rodape{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 10px;text-align:center;color:var(--suave);font-size:.85rem;padding:18px 8px 8px}
+.rodape small{opacity:.85}
+body.tela-home .rodape{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.75)}
+.compra-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;padding:12px 0;border-top:1px solid var(--borda)}
+.compra-item:first-child{border-top:0}
+.compra-item .nome{font-weight:700;overflow-wrap:anywhere}
+.compra-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.compra-precos{text-align:right;white-space:nowrap}
+.compra-precos b{display:block}
+.compra-precos small{display:block;color:var(--suave);margin-top:2px}
+.compra-acoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.compra-acoes .st{padding:6px 10px}
+.compra-item.comprado .nome{text-decoration:line-through;text-decoration-thickness:1px}
+.compra-item.desistiu{opacity:.62}
+.chip.p-obrigatorio{border-color:var(--vermelho);color:var(--vermelho)}
+.chip.p-quero{border-color:var(--rpasse);color:var(--rpasse)}
+.chip.p-se-sobrar{border-color:var(--rpend);color:var(--rpend)}
+.chip.s-comprado{border-color:var(--verde);color:var(--verde)}
+.chip.s-desistiu{border-color:var(--suave);color:var(--suave)}
+.ro [data-compra-add],.ro [data-compra-editar],.ro [data-compra-status],.ro [data-compra-sugeridos]{display:none!important}
+@media (max-width:430px){
+  .compra-item{grid-template-columns:minmax(0,1fr)}
+  .compra-precos{text-align:left;white-space:normal}
+  .compra-precos b,.compra-precos small{display:inline;margin-right:8px}
+  .rodape{padding-bottom:14px}
+}
+
+.ro [data-compra-nome]{pointer-events:none}

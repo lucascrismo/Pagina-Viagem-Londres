@@ -140,6 +140,9 @@ function montarViagem(id, b, s, despDocs, acesso, dono, segredos) {
   basico.dados = {
     config: b.config || {},
     categorias: (s.gastos || {}).categorias || [],
+    // A lista de compras fica no mesmo documento/permissão de Gastos: viagens antigas sem o campo abrem normalmente e nenhuma regra nova é necessária.
+    compras: Array.isArray((s.gastos || {}).compras) ? s.gastos.compras : undefined,
+    comprasSemeadas: !!(s.gastos || {}).comprasSemeadas,
     roteiro: s.roteiro || {},
     aportes: (s.aportes || {}).aportes || [],
     conversoes: (s.cambio || {}).conversoes || [],
@@ -172,7 +175,7 @@ function pecas(v) {
   return {
     base: JSON.stringify(limpar(basico, "viagem")),
     config: JSON.stringify(limpar(d.config || {}, "config")),
-    gastos: JSON.stringify(limpar({ categorias }, "gastos")),
+    gastos: JSON.stringify(limpar({ categorias, compras: d.compras || [], comprasSemeadas: !!d.comprasSemeadas }, "gastos")),
     roteiro: JSON.stringify(limpar(roteiro, "roteiro")),
     secretos,
     aportes: JSON.stringify(limpar({ aportes: d.aportes || [] }, "aportes")),

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Minhas viagens</title>
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 <div class="w">
@@ -26,6 +26,7 @@
     <button data-mais="1"><span>☰</span>Mais</button>
   </nav>
   <div id="mais" class="mais" hidden>
+    <button data-aba="compras">🛍️ Lista de compras</button>
     <button data-aba="aportes">💰 Aportes</button>
     <button data-aba="cambio">💱 Câmbio</button>
     <button data-aba="dados">⚙️ Dados</button>
@@ -33,6 +34,7 @@
   <main>
     <div id="resumo"></div>
     <div id="gastos" hidden></div>
+    <div id="compras" hidden></div>
     <div id="roteiro" hidden></div>
     <div id="aportes" hidden></div>
     <div id="cambio" hidden><div id="dolar_a"></div><div id="conv"></div><div id="dolar"></div></div>
@@ -63,11 +65,12 @@
       </div>
       <div class="card perigo-card"><div class="dados-lin"><span class="ico">⚠️</span><div>
         <h2>Zona de perigo</h2>
-        <p class="vazio">Apaga todos os dados desta viagem (gastos, aportes, câmbio, roteiro e despesas). Quem tem acesso também deixa de ver esses dados.</p>
+        <p class="vazio">Apaga todos os dados desta viagem (gastos, lista de compras, aportes, câmbio, roteiro e despesas). Quem tem acesso também deixa de ver esses dados.</p>
         <div class="acoes"><button class="btn perigo" id="lim">Apagar tudo</button></div></div></div></div>
     </div>
   </main>
   </section>
+  <footer class="rodape"><span>Desenvolvido por Lucas Cristian De Moraes</span><small>Versão 25 · 17/12/2026</small></footer>
 </div>
 
 <dialog id="dv">
@@ -166,7 +169,34 @@
   </div>
 </dialog>
 
-<script src="app.js?v=24"></script>
-<script type="module" src="firebase.js?v=7"></script>
+
+<dialog id="dcompra">
+  <h2 id="dc_titulo">Item da lista de compras</h2>
+  <label>Item<input id="dc_nome" placeholder="Ex.: Camiseta do Harry Potter" autocomplete="off"></label>
+  <div class="cfg">
+    <label>Para quem<select id="dc_para"></select></label>
+    <label>Quantidade<input id="dc_qtd" inputmode="decimal" autocomplete="off" placeholder="1"></label>
+  </div>
+  <label>Loja ou local provável<input id="dc_loja" placeholder="Ex.: Disney Store, Oxford Street" autocomplete="off"></label>
+  <div class="cfg">
+    <label>Dia previsto<input type="date" id="dc_dia"></label>
+    <label>Prioridade<select id="dc_prioridade"><option value="obrigatorio">Obrigatório</option><option value="quero">Quero muito</option><option value="se-sobrar">Se sobrar dinheiro</option></select></label>
+  </div>
+  <div class="cfg">
+    <label>Preço estimado (£)<input id="dc_estimado" inputmode="decimal" autocomplete="off" placeholder="Ex.: 39,90"></label>
+    <label>Preço máximo (£)<input id="dc_maximo" inputmode="decimal" autocomplete="off" placeholder="Ex.: 45,00"></label>
+  </div>
+  <div class="cfg">
+    <label>Status<select id="dc_status"><option value="pesquisar">Pesquisar</option><option value="quero">Quero comprar</option><option value="comprado">Comprado</option><option value="desistiu">Desistiu</option></select></label>
+    <label>Preço pago (£)<input id="dc_pago" inputmode="decimal" autocomplete="off" placeholder="Preencher ao comprar"></label>
+  </div>
+  <label>Link (opcional)<input type="url" id="dc_link" placeholder="https://…" autocomplete="off"></label>
+  <label>Observações<textarea id="dc_obs" rows="3" placeholder="Tamanho, cor, modelo ou cuidados com a mala de mão"></textarea></label>
+  <p class="vazio">Marcar como comprado não lança gasto automaticamente. O gasto continua sendo lançado e revisado separadamente.</p>
+  <div class="acoes"><button class="btn" id="dc_salvar">Salvar</button><button class="btn sec" id="dc_cancelar">Cancelar</button><button class="btn perigo" id="dc_excluir">Excluir</button></div>
+</dialog>
+
+<script src="app.js?v=25"></script>
+<script type="module" src="firebase.js?v=8"></script>
 </body>
 </html>
