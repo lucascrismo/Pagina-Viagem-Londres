@@ -372,7 +372,7 @@ function abrirFaltaCarteira(id){
          <div class="dcarteira-linha"><span>${esc(z.nome)}</span><b class="${z.faltaUsd > 0.005 ? "falta-num" : ""}">${z.faltaUsd > 0.005 ? "Falta " + U(z.faltaUsd) : "Coberto"}</b></div>
          <small class="vazio">Meta ${U(z.metaUsd)} (${R(z.metaBrl)}) · Coberto pelo saldo ${U(z.cobertoUsd)} (${R(z.cobertoBrl)}) · Falta ${U(z.faltaUsd)} (${R(z.faltaBrl)})</small>
        </div>`).join("")}
-       <div class="dcarteira-linha dcarteira-total"><span>Total</span><b>Meta ${U(k.rem)} · Coberto ${U(k.coberto)} · Falta ${U(k.falta)}</b></div></div>${notaArredondamento}`
+       <div class="dcarteira-total-resumo"><span><small>Total da meta</small><b>${U(k.rem)}</b></span><span><small>Coberto</small><b>${U(k.coberto)}</b></span><span><small>Falta</small><b class="falta-num">${U(k.falta)}</b></span></div></div>${notaArredondamento}`
     : `<p class="vazio">Nenhuma reserva em dólar nesta carteira por enquanto. Falta juntar: <b>${U(k.falta)}</b>.</p>`;
   if (!dlg.open) dlg.showModal();
   $("dcarteira_x").focus();

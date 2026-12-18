@@ -270,16 +270,22 @@ body.tela-home .rodape{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.75)}
 button.carteira-meta{appearance:none;background:none;border:0;border-radius:8px;padding:2px 4px;margin:-2px -4px;font-family:inherit;font-size:.76rem;cursor:pointer}
 button.carteira-meta:hover{background:color-mix(in srgb,var(--azul) 8%,transparent)}
 button.carteira-meta em{color:var(--azul);font-size:.72rem;font-style:normal;font-weight:700;line-height:1.3;text-decoration:underline;text-underline-offset:2px}
-.dcarteira{width:min(92vw,440px)}
+.dcarteira{width:min(92vw,440px);max-width:92vw;max-height:90vh;overflow-x:hidden;overflow-y:auto}
+.dcarteira *{min-width:0}
 .dcarteira::backdrop{background:rgba(10,18,36,.45)}
 .dcarteira-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .dcarteira-x{flex:none;width:34px;height:34px;border:1px solid var(--borda);border-radius:50%;background:none;color:var(--texto);font:inherit;font-size:1.15rem;line-height:1;cursor:pointer}
 .dcarteira-lista{margin-top:10px}
 .dcarteira-linha{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:8px 0;border-bottom:1px solid var(--borda)}
 .dcarteira-linha span{min-width:0;overflow-wrap:anywhere}
-.dcarteira-linha b{flex:none;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dcarteira-linha b{flex:0 1 auto;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .dcarteira-linha b small{color:var(--suave);font-weight:600}
 .dcarteira-total{border-bottom:0;font-weight:700}
+.dcarteira-total-resumo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:10px 0 2px;font-weight:700}
+.dcarteira-total-resumo span{min-width:0}
+.dcarteira-total-resumo small{display:block;color:var(--suave);font-size:.76rem;line-height:1.3}
+.dcarteira-total-resumo b{display:block;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dcarteira-total-resumo .falta-num{color:var(--vermelho)}
 .dcarteira-falta-linha{padding:2px 0 8px;border-bottom:1px solid var(--borda)}
 .dcarteira-falta-linha .dcarteira-linha{border-bottom:0;padding-bottom:2px}
 .dcarteira-falta-linha small{display:block;line-height:1.45}
