@@ -158,14 +158,24 @@ const descRes = i => {
 function calc(){
   const T=todos(), P=todos(true), g=estado.config, cot=+g.cotacao||0;
   // reservas: dinheiro separado para itens ainda não pagos
-  let Rr=0, Rorf=0; const RvW={};
+  let Rr=0, Rorf=0; const RvW={}, detalheW={};
   estado.categorias.forEach(c => c.itens.forEach(i => {
     if (!i.res || i.pago) return;
     const t = valorReservado(i);
     if (i.res.f === "reais") { Rr += t; return; }
     const cs = (i.res.c||[]).filter(x => +x.p > 0), sp = cs.reduce((x,k) => x+(+k.p), 0);
     if (!cs.length || !sp) { Rorf += t; return; }
-    cs.forEach(x => { const v = t*(+x.p)/sp; if (estado.carteiras.some(w => w.id === x.w)) RvW[x.w] = (RvW[x.w]||0)+v; else Rorf += v; });
+    cs.forEach(x => {
+      const v = t*(+x.p)/sp;
+      if (!estado.carteiras.some(w => w.id === x.w)) { Rorf += v; return; }
+      RvW[x.w] = (RvW[x.w]||0)+v;
+      // Detalhamento da meta por categoria (sem nomes de itens, para não
+      // expor item secreto): é a mesma parte que entra em RvW acima.
+      const lista = detalheW[x.w] || (detalheW[x.w] = []);
+      let linha = lista.find(z => z.id === c.id);
+      if (!linha) { linha = {id:c.id, nome:c.nome, brl:0}; lista.push(linha); }
+      linha.brl += v;
+    });
   }));
   const Rd = Object.keys(RvW).reduce((x,k) => x+RvW[k], 0) + Rorf;
   const Cd = cot > 0 ? Rd : 0;            // sem cotação, a reserva em dólar não pode ser convertida e continua como pendente
@@ -181,7 +191,9 @@ function calc(){
     const RvU = cot > 0 ? (RvW[w.id]||0)/cot : 0, rem = Math.max(0, RvU-S), cur = B-S;
     const coberto = Math.min(Math.max(cur,0), rem);
     return {w, B, S, RvU, rem, cur, coberto, falta: Math.max(rem-Math.max(cur,0),0),
-      free: Math.max(cur-rem,0)};
+      free: Math.max(cur-rem,0), cot,
+      gastoReserva: Math.min(Math.max(S,0), RvU),
+      detalhe: (detalheW[w.id] || []).map(z => ({id:z.id, nome:z.nome, brl:z.brl, usd:cot > 0 ? z.brl/cot : 0}))};
   });
   const usdAtual = carts.reduce((x,k) => x+k.cur, 0), convAtual = usdAtual*cot;
   const reservaDolar = carts.reduce((x,k) => x+k.rem, 0)*cot + (cot > 0 ? Rorf : 0);
@@ -247,7 +259,7 @@ function resumo(){
   if (c.cotZero && c.temDolarRes) avisos.push("Defina a cotação do dólar para converter as reservas em dólar.");
   if (c.faltaReais > 0.005) avisos.push("Falta reservar " + R(c.faltaReais) + " em reais para cobrir essa reserva.");
   const avisoRes = avisos.length ? `<p class="vazio" style="color:var(--vermelho)">⚠️ ${avisos.join(" ")}</p>` : "";
-  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><div class="carteiras-lista">${c.carts.map(k => `<div class="carteira-linha"><div class="carteira-nome"><b>${esc(k.w.nome)}</b></div><div class="carteira-nums"><span>Saldo<b>${n2(k.cur)}</b></span><span>Meta reservada<b>${n2(k.rem)}</b></span><span>Coberto<b>${n2(k.coberto)}</b></span><span>Falta<b class="${k.falta > 0.005 ? "falta-num" : ""}">${n2(k.falta)}</b></span><span>Livre<b>${n2(k.free)}</b></span></div></div>`).join("")}</div><p class="vazio" style="margin:6px 0 0">Valores em US$. A falta é por carteira, para o cartão de cada pessoa; no total da viagem, as categorias são cobertas na ordem do Resumo/Gastos. O livre nunca fica negativo.</p></div>` : "";
+  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><p class="vazio" style="margin:6px 0 0">Meta das reservas é quanto esta carteira precisa ter separado para os gastos já reservados. Toque na meta para ver para onde vai.</p><div class="carteiras-lista">${c.carts.map(k => `<div class="carteira-linha"><div class="carteira-nome"><b>${esc(k.w.nome)}</b></div><div class="carteira-nums"><span class="carteira-metrica"><small>Saldo atual</small><b>${U(k.cur)}</b></span><button type="button" class="carteira-metrica carteira-meta" data-carteira-detalhe="${esc(k.w.id)}" aria-haspopup="dialog" aria-label="Ver para onde vai a meta das reservas de ${esc(k.w.nome)}: ${U(k.rem)}"><small>Meta das reservas</small><b>${U(k.rem)}</b><em>ver detalhes</em></button><span class="carteira-metrica"><small>Já coberto pelo saldo</small><b>${U(k.coberto)}</b></span><span class="carteira-metrica"><small>Falta juntar</small><b class="${k.falta > 0.005 ? "falta-num" : ""}">${U(k.falta)}</b></span><span class="carteira-metrica"><small>Livre para gastar</small><b>${U(k.free)}</b></span></div></div>`).join("")}</div></div>` : "";
   $("resumo").innerHTML =
    `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "Dias para a saída" : dd === 1 ? "Dia para a saída" : "Boa viagem!"}</span></div>${ok("gastos") ? anel(pc) : ""}</div>
     ${avisoSecreto}
@@ -284,6 +296,32 @@ function resumo(){
       </table></div>` : ""}
     ${ok("gastos") ? `<div class="card"><h2>Por categoria</h2>${estado.categorias.map(k => { const cov = coberturaDe(c,k); return `<div style="margin-top:14px"><div class="topo"><span>${esc(k.nome)}${seloParcial(cov)}</span><b>${R(soma(k))}</b></div>${barraCategoria(k,cov)}<small class="vazio">${textoCategoria(k,cov)}</small></div>`; }).join("")}</div>` : ""}`;
 }
+
+// Quadradinho da meta: mostra, por categoria, para onde vai a reserva da
+// carteira. Só lê os dados (calc) — não altera nada. Agrupar por categoria
+// evita expor nome de item secreto.
+function abrirDetalheCarteira(id){
+  const k = calc().carts.find(x => x.w.id === id);
+  const dlg = $("dcarteira");
+  if (!k || !dlg) return;
+  const linhas = (k.detalhe || []).filter(z => Math.abs(z.brl) > 0.005);
+  const somaExibida = linhas.reduce((x,z) => x + Math.round(z.usd*100), 0)
+    - Math.round((k.gastoReserva || 0)*100);
+  const notaArredondamento = somaExibida !== Math.round(k.rem*100)
+    ? `<p class="vazio">Somando as linhas já arredondadas pode dar 1 centavo de diferença; o total é o valor exato da meta.</p>` : "";
+  $("dcarteira_t").textContent = "Para onde vai a reserva de " + k.w.nome;
+  $("dcarteira_corpo").innerHTML = linhas.length
+    ? `<p class="vazio">Meta das reservas: <b>${U(k.rem)}</b> (${R(k.rem*k.cot)}), usando a cotação de ${R(k.cot)} por US$ 1.</p>
+       <div class="dcarteira-lista">${linhas.map(z => `<div class="dcarteira-linha"><span>${esc(z.nome)}</span><b>${U(z.usd)} <small>(${R(z.brl)})</small></b></div>`).join("")}
+       ${k.gastoReserva > 0.005 ? `<div class="dcarteira-linha"><span>Já gasto nesta carteira</span><b>−${U(k.gastoReserva)} <small>(−${R(k.gastoReserva*k.cot)})</small></b></div>` : ""}
+       <div class="dcarteira-linha dcarteira-total"><span>Total da meta</span><b>${U(k.rem)} <small>(${R(k.rem*k.cot)})</small></b></div></div>${notaArredondamento}`
+    : `<p class="vazio">Nenhuma reserva em dólar nesta carteira por enquanto. Meta das reservas: <b>${U(k.rem)}</b>.</p>`;
+  if (!dlg.open) dlg.showModal();
+  $("dcarteira_x").focus();
+}
+$("dcarteira_x").onclick = () => $("dcarteira").close();
+$("dcarteira_fechar").onclick = () => $("dcarteira").close();
+$("dcarteira").addEventListener("click", e => { if (e.target === $("dcarteira")) $("dcarteira").close(); });
 
 function aportes(){
   const g = estado.config, mA = mesAtual(), c = calc();
@@ -1060,6 +1098,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
   if (d.aba) abas(d.aba);
+  else if (d.carteiraDetalhe) abrirDetalheCarteira(d.carteiraDetalhe);
   else if (d.st) abrirSituacao(...d.st.split("|"));
   else if (d.ed) abrir(...d.ed.split("|"));
   else if (d.add) abrir(d.add);
@@ -1498,7 +1537,7 @@ document.addEventListener("fb-remoto", e => {
   const nv = e.detail.viagem;
   if (!viagem || viagem.id !== nv.id) { e.detail.tratado = true; return; }
   const ae = document.activeElement;
-  const ocupado = ["dv","di","dy","dlg","dcompra"].some(i => $(i).open) ||
+  const ocupado = ["dv","di","dy","dlg","dcompra","dcarteira"].some(i => $(i).open) ||
     (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && $("viagem").contains(ae));
   if (ocupado) return;   // o firebase.js tenta de novo em instantes
   Object.assign(viagem, nv); estado = viagem.dados; norm();
