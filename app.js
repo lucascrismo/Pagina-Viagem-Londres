@@ -119,10 +119,11 @@ function definirPessoas(n){
   if (n < g.pessoas && estado.aportes.some(a => a.v.slice(n).some(x => x > 0)) && !confirm("Reduzir o número de pessoas apaga os aportes das pessoas removidas. Continuar?")) { tudo(); return; }
   g.pessoas = n; norm(); tudo();
 }
-const U = v => Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"USD"});
+const zeroLimpo = v => Math.abs(+v||0) < 0.005 ? 0 : +v;
+const U = v => zeroLimpo(v).toLocaleString("pt-BR",{style:"currency",currency:"USD"});
 norm();
 
-const R = v => Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const R = v => zeroLimpo(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const esc = s => String(s==null?"":s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 // Total de um item: quantidade x valor x pessoas (ou o total fixo, se existir)
 const total = i => (i.totalFixo!=null && i.totalFixo!=="") ? Number(i.totalFixo) : (+i.qtd||0)*(+i.valor||0)*(+i.pax||1);
@@ -131,7 +132,7 @@ const todos = p => estado.categorias.reduce((s,c) => s+soma(c,p), 0);
 // Situação do item: pend (sem dinheiro separado), res (reservado: será pago com dinheiro que já existe) ou pago
 const sit = i => i.pago ? "pago" : (i.res ? "res" : "pend");
 const somaSit = (c,s) => c.itens.filter(i => sit(i) === s).reduce((x,i) => x+total(i), 0);
-const n2 = v => (+v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const n2 = v => zeroLimpo(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
 const pct2 = v => String(Math.round((+v||0)*100)/100).replace(".", ",");
 const descRes = r => !r ? "" : (r.f === "reais" ? "Caixa em reais" : "Dólar · " + (r.c||[]).map(x => nomeW(x.w) + " " + pct2(x.p) + "%").join(" + "));
 
@@ -158,21 +159,73 @@ function calc(){
   // dólar por carteira: o gasto real (aba Despesas) consome primeiro a reserva da mesma carteira
   const carts = estado.carteiras.map(w => {
     const B = saldoW(w,false), S = estado.despesas.filter(d => d.carteira === w.id).reduce((x,d) => x+d.usd, 0);
-    const RvU = cot > 0 ? (RvW[w.id]||0)/cot : 0, rem = Math.max(0, RvU-S);
-    return {w, B, S, RvU, rem, cur: B-S, free: B-S-rem};
+    const RvU = cot > 0 ? (RvW[w.id]||0)/cot : 0, rem = Math.max(0, RvU-S), cur = B-S;
+    const coberto = Math.min(Math.max(cur,0), rem);
+    return {w, B, S, RvU, rem, cur, coberto, falta: Math.max(rem-Math.max(cur,0),0),
+      free: Math.max(cur-rem,0), cobertura: rem > 0 ? coberto/rem : 1};
   });
   const usdAtual = carts.reduce((x,k) => x+k.cur, 0), convAtual = usdAtual*cot;
   const reservaDolar = carts.reduce((x,k) => x+k.rem, 0)*cot + (cot > 0 ? Rorf : 0);
-  const livreReais = caixa-Rr, livreDolar = convAtual-reservaDolar, dispLivre = livreReais+livreDolar;
-  const falta=Math.max(D-dispLivre,0);
+  // Livre nunca é negativo na apresentação: insuficiência vira "falta".
+  const coberturaReais = Rr > 0 ? Math.min(Math.max(caixa,0), Rr)/Rr : 1;
+  const livreReais = Math.max(caixa-Rr,0), faltaReais = Math.max(Rr-Math.max(caixa,0),0);
+  const livreDolar = Math.max(convAtual-reservaDolar,0), faltaDolar = Math.max(reservaDolar-convAtual,0);
+  const dispLivre = Math.max(caixa+convAtual-Rr-reservaDolar,0);
+  // Cobertura proporcional em tudo: cada parte reservada é coberta na mesma
+  // proporção do saldo da sua origem (caixa em reais ou carteira em dólar).
+  // Excedente de uma origem abate proporcionalmente a falta das demais.
+  const coberturaIncerta = cot <= 0 && Rd > 0;
+  const cobertura = estado.categorias.map(c => {
+    const reservado = somaSit(c, "res");
+    let coberto = 0;
+    if (coberturaIncerta) coberto = reservado;
+    else c.itens.forEach(i => {
+      if (sit(i) !== "res") return;
+      const t = total(i);
+      if (i.res.f === "reais") { coberto += t*coberturaReais; return; }
+      const cs = (i.res.c||[]).filter(x => +x.p > 0), sp = cs.reduce((x,k) => x+(+k.p), 0);
+      if (!cs.length || !sp) return; // sem carteira: falta até haver excedente
+      cs.forEach(x => {
+        const cart = carts.find(k => k.w.id === x.w);
+        if (cart) coberto += t*(+x.p)/sp*cart.cobertura;
+      });
+    });
+    coberto = Math.min(reservado, Math.max(0,coberto));
+    return {id:c.id, reservado, coberto, faltaReservar: Math.max(0,reservado-coberto)};
+  });
+  if (!coberturaIncerta) {
+    const excedente = livreReais + carts.reduce((x,k) => x+k.free,0)*cot;
+    const faltaInicial = cobertura.reduce((x,k) => x+k.faltaReservar,0);
+    if (excedente > 0 && faltaInicial > 0) {
+      const abate = Math.min(excedente, faltaInicial);
+      cobertura.forEach(k => {
+        const extra = abate*k.faltaReservar/faltaInicial;
+        k.coberto = Math.min(k.reservado, k.coberto+extra);
+        k.faltaReservar = Math.max(0,k.reservado-k.coberto);
+      });
+    }
+  }
+  const faltaReservarTotal = cobertura.reduce((x,k) => x + k.faltaReservar, 0);
+  const falta = coberturaIncerta ? Math.max(D-dispLivre,0)
+    : Math.max(Rr+reservaDolar+D-(caixa+convAtual),0);
+  const pendenteSemCobertura = Math.max(falta-faltaReservarTotal,0);
   const mA = mesAtual(), meses = estado.aportes.filter(a => ehMes(a.mes) && a.mes >= mA && a.mes <= g.fim && !totA(a)).length;
   const pm = meses ? falta/meses : 0, pp = g.pessoas ? pm/g.pessoas : 0;
-  return {T,P,C,D,g,ar,uso,caixa,conv,disp,falta,meses,pm,pp,usdTot,Rr,Rd,Cd,carts,usdAtual,convAtual,reservaDolar,livreReais,livreDolar,dispLivre,RdAtivo:Cd>0,cotZero:cot<=0,temDolarRes:Rd>0};
+  return {T,P,C,D,g,ar,uso,caixa,conv,disp,falta,meses,pm,pp,usdTot,Rr,Rd,Cd,carts,usdAtual,convAtual,reservaDolar,livreReais,livreDolar,dispLivre,RdAtivo:Cd>0,cotZero:cot<=0,temDolarRes:Rd>0,cobertura,faltaReservarTotal,faltaReais,faltaDolar,pendenteSemCobertura,coberturaIncerta};
 }
 
 const anel = pc => `<svg viewBox="0 0 80 80" class="anel" role="img" aria-label="${pc}% pago"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--borda)" stroke-width="9"/><circle cx="40" cy="40" r="34" fill="none" stroke="var(--verde)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(2*Math.PI*34*pc/100).toFixed(1)} 999" transform="rotate(-90 40 40)"/><text x="40" y="46" text-anchor="middle" font-size="18" font-weight="800" fill="var(--texto)">${pc}%</text></svg>`;
-const pctDe = (a,b) => b ? Math.min(100, Math.max(0, Math.round(a/b*100))) : 0;
-const barra = (a,b,r) => `<div class="trilho"><i style="width:${pctDe(a,b)}%"></i>${r ? `<i class="r" style="width:${pctDe(r,b)}%"></i>` : ""}</div>`;
+const pctDe = (a,b) => b ? Math.min(100, Math.max(0, Math.round(a/b*10000)/100)) : 0;
+const barra = (a,b,r,f) => `<div class="trilho" role="img" aria-label="Pago ${R(a)}${r ? ", reservado coberto " + R(r) : ""}${f ? ", falta reservar " + R(f) : ""}"><i style="width:${pctDe(a,b)}%"></i>${r ? `<i class="r" style="width:${pctDe(r,b)}%"></i>` : ""}${f ? `<i class="falta-reserva" style="width:${pctDe(f,b)}%"></i>` : ""}</div>`;
+const coberturaDe = (c,k) => (c.cobertura || []).find(x => x.id === k.id) || {reservado:somaSit(k,"res"), coberto:somaSit(k,"res"), faltaReservar:0};
+const seloParcial = cov => cov.faltaReservar > 0.005 ? ` <span class="selo-parcial">Reserva parcial</span>` : "";
+const textoCategoria = (k,cov) => {
+  const t = soma(k), p = soma(k,true), rs = somaSit(k,"res"), pend = somaSit(k,"pend");
+  return cov.faltaReservar > 0.005
+    ? `Pago ${R(p)} · Reservado ${R(cov.coberto)} de ${R(rs)} · Falta reservar ${R(cov.faltaReservar)} · Pendente ${R(pend)}`
+    : `Pago ${R(p)}${rs ? " · Reservado " + R(rs) : ""} · Pendente ${R(pend)}`;
+};
+const barraCategoria = (k,cov) => barra(soma(k,true), soma(k), cov.coberto, cov.faltaReservar);
 
 function resumo(){
   const ok = s => nivelSecao(s) !== "nenhum";
@@ -187,9 +240,9 @@ function resumo(){
   const mm = v => c.meses ? R(v) : "—", dd = viagem ? contagem(viagem.saida) : 0;
   const avisos = [];
   if (c.cotZero && c.temDolarRes) avisos.push("Defina a cotação do dólar para converter as reservas em dólar.");
-  if (c.Rr && c.livreReais < 0) avisos.push("O reservado em reais passa do caixa em " + R(-c.livreReais) + ".");
+  if (c.faltaReais > 0.005) avisos.push("Falta reservar " + R(c.faltaReais) + " em reais para cobrir essa reserva.");
   const avisoRes = avisos.length ? `<p class="vazio" style="color:var(--vermelho)">⚠️ ${avisos.join(" ")}</p>` : "";
-  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><table><tr><th>Carteira</th><th>Saldo</th><th>Reserv.</th><th>Livre</th></tr>${c.carts.map(k => `<tr><td>${esc(k.w.nome)}</td><td>${n2(k.cur)}</td><td>${n2(k.rem)}</td><td><b style="${k.free < -0.005 ? "color:var(--vermelho)" : ""}">${n2(k.free)}</b></td></tr>`).join("")}</table><p class="vazio" style="margin:6px 0 0">Valores em US$.</p>${c.carts.some(k => k.free < -0.005) ? `<p class="vazio">Livre negativo = falta comprar esse dólar para cobrir o que foi reservado na carteira.</p>` : ""}</div>` : "";
+  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><div class="carteiras-lista">${c.carts.map(k => `<div class="carteira-linha"><div class="topo"><b>${esc(k.w.nome)}</b><span>Saldo <b>${n2(k.cur)}</b></span></div><div class="carteira-nums"><span>Meta reservada<b>${n2(k.rem)}</b></span><span>Coberto<b>${n2(k.coberto)}</b></span><span>Falta<b class="${k.falta > 0.005 ? "falta-num" : ""}">${n2(k.falta)}</b></span><span>Livre<b>${n2(k.free)}</b></span></div></div>`).join("")}</div><p class="vazio" style="margin:6px 0 0">Valores em US$. Falta é o dólar ainda a comprar para cobrir a meta reservada; o livre nunca fica negativo.</p></div>` : "";
   $("resumo").innerHTML =
    `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "Dias para a saída" : dd === 1 ? "Dia para a saída" : "Boa viagem!"}</span></div>${ok("gastos") ? anel(pc) : ""}</div>
     ${avisoSecreto}
@@ -207,24 +260,24 @@ function resumo(){
         <tr><td>Total arrecadado (aportes)</td><td>${R(c.ar)}</td></tr>
         <tr><td>(−) Já utilizado (pagos e compras de dólar)</td><td>${R(c.uso)}</td></tr>
         <tr><td>Caixa em reais</td><td><b>${R(c.caixa)}</b></td></tr>
-        ${c.Rr ? `<tr><td>(−) Reservado em reais</td><td>${R(c.Rr)}</td></tr><tr><td>Caixa livre (R$)</td><td><b>${R(c.livreReais)}</b></td></tr>` : ""}
+        ${c.Rr ? `<tr><td>Meta reservada em reais</td><td>${R(c.Rr)}</td></tr>${c.faltaReais > 0.005 ? `<tr><td>Falta reservar em reais</td><td><b>${R(c.faltaReais)}</b></td></tr>` : ""}<tr><td>Caixa livre (R$)</td><td><b>${R(c.livreReais)}</b></td></tr>` : ""}
         <tr><td>Dólar nas carteiras (${U(c.usdAtual)}) em R$</td><td>${R(c.convAtual)}</td></tr>
-        ${c.Rd && c.RdAtivo ? `<tr><td>(−) Reservado em dólar</td><td>${R(c.reservaDolar)}</td></tr><tr><td>Dólar livre</td><td><b>${R(c.livreDolar)}</b></td></tr>` : ""}
+        ${c.Rd && c.RdAtivo ? `<tr><td>Meta reservada em dólar</td><td>${R(c.reservaDolar)}</td></tr>${c.faltaDolar > 0.005 ? `<tr><td>Falta reservar em dólar</td><td><b>${R(c.faltaDolar)}</b></td></tr>` : ""}<tr><td>Dólar livre</td><td><b>${R(c.livreDolar)}</b></td></tr>` : ""}
         <tr><td>Saldo livre total</td><td><b>${R(c.dispLivre)}</b></td></tr>
-      </table>${avisoRes}</div>
+      </table>${c.faltaReservarTotal > 0.005 ? `<p class="vazio">Depois de abater o caixa livre, faltam ${R(c.faltaReservarTotal)} para as reservas ficarem totalmente cobertas.</p>` : ""}${avisoRes}</div>
     ${carteirasCard}
     <div class="card"><h2>Quanto falta juntar</h2>
       <div class="cfg"><label>Pessoas<input type="number" min="1" step="1" inputmode="numeric" data-cfg="pessoas" value="${g.pessoas}"></label></div>
       <table>
-        <tr><td>Pendente sem reserva</td><td>${R(c.D)}</td></tr>
-        <tr><td>(−) Saldo livre total</td><td>${R(c.dispLivre)}</td></tr>
+        <tr><td>Falta reservar</td><td>${R(c.faltaReservarTotal)}</td></tr>
+        <tr><td>${Math.abs(c.pendenteSemCobertura-c.D) > 0.005 ? "Pendente ainda sem cobertura" : "Pendente sem reserva"}</td><td>${R(c.pendenteSemCobertura)}</td></tr>
         <tr><td>Falta juntar</td><td><b>${R(c.falta)}</b></td></tr>
         <tr><td>Meses restantes (sem aporte)</td><td>${c.meses}</td></tr>
         <tr><td>Por mês (total)</td><td>${mm(c.pm)}</td></tr>
         <tr><td>Por pessoa, por mês</td><td><b>${mm(c.pp)}</b></td></tr>
         <tr><td>Por pessoa, até o fim</td><td>${R(g.pessoas?c.falta/g.pessoas:0)}</td></tr>
       </table></div>` : ""}
-    ${ok("gastos") ? `<div class="card"><h2>Por categoria</h2>${estado.categorias.map(k => { const t = soma(k), p = soma(k,true), rs = somaSit(k,"res"); return `<div style="margin-top:14px"><div class="topo"><span>${esc(k.nome)}</span><b>${R(t)}</b></div>${barra(p,t,rs)}<small class="vazio">Pago ${R(p)}${rs ? " · Reservado " + R(rs) : ""} · Pendente ${R(t-p-rs)}</small></div>`; }).join("")}</div>` : ""}`;
+    ${ok("gastos") ? `<div class="card"><h2>Por categoria</h2>${estado.categorias.map(k => { const cov = coberturaDe(c,k); return `<div style="margin-top:14px"><div class="topo"><span>${esc(k.nome)}${seloParcial(cov)}</span><b>${R(soma(k))}</b></div>${barraCategoria(k,cov)}<small class="vazio">${textoCategoria(k,cov)}</small></div>`; }).join("")}</div>` : ""}`;
 }
 
 function aportes(){
@@ -953,17 +1006,17 @@ function adicionarSugeridos(){
 }
 
 function gastos(){
-  $("gastos").innerHTML = estado.categorias.map(c =>
-   `<section class="card">
-      <div class="topo"><h2>${esc(c.nome)}</h2><b>${R(soma(c))}</b></div>${barra(soma(c,true), soma(c), somaSit(c,"res"))}<small class="vazio" style="display:block;margin-top:4px">Pago ${R(soma(c,true))}${somaSit(c,"res") ? " · Reservado " + R(somaSit(c,"res")) : ""} · Pendente ${R(somaSit(c,"pend"))}</small>
-      ${c.itens.length ? c.itens.map(i =>
+  const c = calc();
+  $("gastos").innerHTML = estado.categorias.map(cat => { const cov = coberturaDe(c,cat); return `<section class="card">
+      <div class="topo"><h2>${esc(cat.nome)}${seloParcial(cov)}</h2><b>${R(soma(cat))}</b></div>${barraCategoria(cat,cov)}<small class="vazio" style="display:block;margin-top:4px">${textoCategoria(cat,cov)}</small>
+      ${cat.itens.length ? cat.itens.map(i =>
         `<div class="item">
-          <button class="nome" data-ed="${c.id}|${i.id}">${i.secreto ? "🔒 " : ""}${esc(i.nome)}<small>${esc(i.obs)}</small>${sit(i) === "res" ? `<small>🔖 ${esc(descRes(i.res))}</small>` : ""}</button>
+          <button class="nome" data-ed="${cat.id}|${i.id}">${i.secreto ? "🔒 " : ""}${esc(i.nome)}<small>${esc(i.obs)}</small>${sit(i) === "res" ? `<small>🔖 ${esc(descRes(i.res))}</small>` : ""}</button>
           <span>${R(total(i))}</span>
-          <button class="st ${sit(i) === "pago" ? "pago" : sit(i) === "res" ? "res" : ""}" data-st="${c.id}|${i.id}">${{pago:"Pago", res:"Reservado", pend:"Pendente"}[sit(i)]}</button>
+          <button class="st ${sit(i) === "pago" ? "pago" : sit(i) === "res" ? "res" : ""}" data-st="${cat.id}|${i.id}">${{pago:"Pago", res:"Reservado", pend:"Pendente"}[sit(i)]}</button>
         </div>`).join("") : `<p class="vazio">Nenhum item ainda.</p>`}
-      <button class="add" data-add="${c.id}">+ Adicionar item</button>
-    </section>`).join("");
+      <button class="add" data-add="${cat.id}">+ Adicionar item</button>
+    </section>`; }).join("");
 }
 
 function redesenhar(){ resumo(); gastos(); compras(); roteiro(); aportes(); dolar(); despesas(); ingressos(); aplicarAcesso(); }

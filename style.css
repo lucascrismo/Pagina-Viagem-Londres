@@ -249,3 +249,20 @@ body.tela-home .rodape{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.75)}
   .compra-precos .conv{display:block;margin-right:0}
   .cards{grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}
 }
+
+/* ---- Reserva parcial: parte ainda sem cobertura de saldo ---- */
+.trilho i.falta-reserva{background:repeating-linear-gradient(45deg,var(--rpend) 0 6px,color-mix(in srgb,var(--rpend) 45%,var(--cartao)) 6px 12px)}
+.selo-parcial{display:inline-block;vertical-align:middle;margin-left:6px;padding:1px 8px;border:1px solid var(--rpend);border-radius:999px;color:var(--rpend);font-size:.72rem;font-weight:700;white-space:nowrap}
+.topo>span,.topo>h2{min-width:0;overflow-wrap:anywhere}
+.topo>b{flex:none;white-space:nowrap}
+@media (max-width:480px){.selo-parcial{margin-left:4px;font-size:.68rem}}
+
+/* ---- Carteiras: meta, coberto, falta e livre (Versão 28) ---- */
+.carteiras-lista{display:grid;gap:12px;margin-top:8px}
+.carteira-linha{border-top:1px solid var(--borda);padding-top:10px}
+.carteira-linha:first-child{border-top:0;padding-top:0}
+.carteira-nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.carteira-nums span{color:var(--suave);font-size:.76rem;line-height:1.3;min-width:0;overflow-wrap:anywhere}
+.carteira-nums b{display:block;color:var(--texto);font-size:.92rem;white-space:nowrap}
+.carteira-nums b.falta-num{color:var(--vermelho)}
+@media (max-width:480px){.carteira-nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
