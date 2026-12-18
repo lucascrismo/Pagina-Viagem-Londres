@@ -449,7 +449,7 @@ function dolar(){
   $("dolar").innerHTML =
    `<div class="card"><h2>👛 Carteiras em dólar</h2>
       <p class="vazio">Cada carteira é um saldo em um banco, conta ou provedor que você preencher. A mesma pessoa pode ter mais de uma carteira; ao registrar compra, despesa ou reserva, escolha exatamente em qual saldo o dinheiro está.</p>
-      ${estado.carteiras.map(w => `<div class="cart wal"><div class="av">${ini(w.nome)}</div><div class="wal-c"><div class="cfg">
+      ${estado.carteiras.map(w => `<div class="cart wal"><div class="av">${ini(w.nome)}</div><div class="wal-c"><div class="cfg cfg-alinhada">
         <label>Pessoa / nome da carteira<input data-cw="${w.id}|nome" value="${esc(w.nome)}"></label>
         <label>Onde está o saldo? (banco/conta/provedor)<input data-cw="${w.id}|provedor" placeholder="Ex.: nome do banco/conta" value="${esc(w.provedor || "")}"></label>
         <label>Saldo base (US$)<input type="number" step="any" inputmode="decimal" data-cw="${w.id}|usd" value="${w.usd}"></label></div>
@@ -461,7 +461,7 @@ function dolar(){
         <div class="cfg"><label>Ajuste (R$)<input type="number" step="any" inputmode="decimal" data-cfg="ajuste" value="${g.ajuste}"></label></div>
         <p class="vazio">Pequena diferença entre o dólar que saiu do caixa e o que foi pago no cartão em dólar. Serve só para o saldo em caixa bater com a planilha antiga. Pode ficar como está.</p></details></div>
     <div class="card"><h2>🛒 Registrar compra de dólar</h2>
-      <div class="cfg">
+      <div class="cfg cfg-alinhada">
         <label>Data<input type="date" id="cv_data" value="${hoje}"></label>
         <label>Quantidade (US$)<input type="number" step="any" inputmode="decimal" id="cv_usd"></label>
         <label>Cotação do dia (R$)<input type="number" step="any" inputmode="decimal" id="cv_cot"></label>
