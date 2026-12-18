@@ -280,6 +280,10 @@ button.carteira-meta em{color:var(--azul);font-size:.72rem;font-style:normal;fon
 .dcarteira-linha b{flex:none;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .dcarteira-linha b small{color:var(--suave);font-weight:600}
 .dcarteira-total{border-bottom:0;font-weight:700}
+.dcarteira-falta-linha{padding:2px 0 8px;border-bottom:1px solid var(--borda)}
+.dcarteira-falta-linha .dcarteira-linha{border-bottom:0;padding-bottom:2px}
+.dcarteira-falta-linha small{display:block;line-height:1.45}
+.dcarteira-falta-linha .falta-num{color:var(--vermelho)}
 @media (max-width:560px){
   .carteira-nums{grid-template-columns:repeat(3,minmax(0,1fr))}
   .carteira-metrica b{font-size:.86rem}

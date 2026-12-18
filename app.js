@@ -190,10 +190,33 @@ function calc(){
     const B = saldoW(w,false), S = estado.despesas.filter(d => d.carteira === w.id).reduce((x,d) => x+d.usd, 0);
     const RvU = cot > 0 ? (RvW[w.id]||0)/cot : 0, rem = Math.max(0, RvU-S), cur = B-S;
     const coberto = Math.min(Math.max(cur,0), rem);
+    const gastoReserva = Math.min(Math.max(S,0), RvU);
+    // Detalhamento da falta por categoria, na ordem de prioridade das
+    // categorias: primeiro o gasto já feito consome a reserva, depois o
+    // saldo atual cobre integralmente categoria por categoria. Assim a
+    // falta fica concentrada onde o saldo não alcança, sem proporcional.
+    let gastoRestante = gastoReserva, saldoRestante = Math.max(cur,0);
+    const ordemCategoria = id => {
+      const ix = estado.categorias.findIndex(c => c.id === id);
+      return ix < 0 ? estado.categorias.length : ix;
+    };
+    const detalhe = (detalheW[w.id] || [])
+      .slice()
+      .sort((a,b) => ordemCategoria(a.id)-ordemCategoria(b.id))
+      .map(z => {
+        const usd = cot > 0 ? z.brl/cot : 0;
+        const gastoUsd = Math.min(usd, gastoRestante);
+        gastoRestante = Math.max(0, gastoRestante-gastoUsd);
+        const metaUsd = Math.max(0, usd-gastoUsd);
+        const cobertoUsd = Math.min(metaUsd, saldoRestante);
+        saldoRestante = Math.max(0, saldoRestante-cobertoUsd);
+        const faltaUsd = Math.max(0, metaUsd-cobertoUsd);
+        return {id:z.id, nome:z.nome, brl:z.brl, usd, gastoUsd, metaUsd,
+          cobertoUsd, faltaUsd,
+          metaBrl:metaUsd*cot, cobertoBrl:cobertoUsd*cot, faltaBrl:faltaUsd*cot};
+      });
     return {w, B, S, RvU, rem, cur, coberto, falta: Math.max(rem-Math.max(cur,0),0),
-      free: Math.max(cur-rem,0), cot,
-      gastoReserva: Math.min(Math.max(S,0), RvU),
-      detalhe: (detalheW[w.id] || []).map(z => ({id:z.id, nome:z.nome, brl:z.brl, usd:cot > 0 ? z.brl/cot : 0}))};
+      free: Math.max(cur-rem,0), cot, gastoReserva, detalhe};
   });
   const usdAtual = carts.reduce((x,k) => x+k.cur, 0), convAtual = usdAtual*cot;
   const reservaDolar = carts.reduce((x,k) => x+k.rem, 0)*cot + (cot > 0 ? Rorf : 0);
@@ -259,7 +282,7 @@ function resumo(){
   if (c.cotZero && c.temDolarRes) avisos.push("Defina a cotação do dólar para converter as reservas em dólar.");
   if (c.faltaReais > 0.005) avisos.push("Falta reservar " + R(c.faltaReais) + " em reais para cobrir essa reserva.");
   const avisoRes = avisos.length ? `<p class="vazio" style="color:var(--vermelho)">⚠️ ${avisos.join(" ")}</p>` : "";
-  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><p class="vazio" style="margin:6px 0 0">Meta das reservas é quanto esta carteira precisa ter separado para os gastos já reservados. Toque na meta para ver para onde vai.</p><div class="carteiras-lista">${c.carts.map(k => `<div class="carteira-linha"><div class="carteira-nome"><b>${esc(k.w.nome)}</b></div><div class="carteira-nums"><span class="carteira-metrica"><small>Saldo atual</small><b>${U(k.cur)}</b></span><button type="button" class="carteira-metrica carteira-meta" data-carteira-detalhe="${esc(k.w.id)}" aria-haspopup="dialog" aria-label="Ver para onde vai a meta das reservas de ${esc(k.w.nome)}: ${U(k.rem)}"><small>Meta das reservas</small><b>${U(k.rem)}</b><em>ver detalhes</em></button><span class="carteira-metrica"><small>Já coberto pelo saldo</small><b>${U(k.coberto)}</b></span><span class="carteira-metrica"><small>Falta juntar</small><b class="${k.falta > 0.005 ? "falta-num" : ""}">${U(k.falta)}</b></span><span class="carteira-metrica"><small>Livre para gastar</small><b>${U(k.free)}</b></span></div></div>`).join("")}</div></div>` : "";
+  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><p class="vazio" style="margin:6px 0 0">Meta das reservas é quanto esta carteira precisa ter separado para os gastos já reservados. Toque na meta para ver para onde vai, ou em “Falta juntar” para ver onde está faltando.</p><div class="carteiras-lista">${c.carts.map(k => `<div class="carteira-linha"><div class="carteira-nome"><b>${esc(k.w.nome)}</b></div><div class="carteira-nums"><span class="carteira-metrica"><small>Saldo atual</small><b>${U(k.cur)}</b></span><button type="button" class="carteira-metrica carteira-meta" data-carteira-detalhe="${esc(k.w.id)}" aria-haspopup="dialog" aria-label="Ver para onde vai a meta das reservas de ${esc(k.w.nome)}: ${U(k.rem)}"><small>Meta das reservas</small><b>${U(k.rem)}</b><em>ver detalhes</em></button><span class="carteira-metrica"><small>Já coberto pelo saldo</small><b>${U(k.coberto)}</b></span>${k.falta > 0.005 ? `<button type="button" class="carteira-metrica carteira-meta carteira-falta" data-carteira-falta="${esc(k.w.id)}" aria-haspopup="dialog" aria-label="Ver onde falta juntar na carteira de ${esc(k.w.nome)}: ${U(k.falta)}"><small>Falta juntar</small><b class="falta-num">${U(k.falta)}</b><em>ver detalhes</em></button>` : `<span class="carteira-metrica"><small>Falta juntar</small><b>${U(k.falta)}</b></span>`}<span class="carteira-metrica"><small>Livre para gastar</small><b>${U(k.free)}</b></span></div></div>`).join("")}</div></div>` : "";
   $("resumo").innerHTML =
    `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "Dias para a saída" : dd === 1 ? "Dia para a saída" : "Boa viagem!"}</span></div>${ok("gastos") ? anel(pc) : ""}</div>
     ${avisoSecreto}
@@ -316,6 +339,41 @@ function abrirDetalheCarteira(id){
        ${k.gastoReserva > 0.005 ? `<div class="dcarteira-linha"><span>Já gasto nesta carteira</span><b>−${U(k.gastoReserva)} <small>(−${R(k.gastoReserva*k.cot)})</small></b></div>` : ""}
        <div class="dcarteira-linha dcarteira-total"><span>Total da meta</span><b>${U(k.rem)} <small>(${R(k.rem*k.cot)})</small></b></div></div>${notaArredondamento}`
     : `<p class="vazio">Nenhuma reserva em dólar nesta carteira por enquanto. Meta das reservas: <b>${U(k.rem)}</b>.</p>`;
+  if (!dlg.open) dlg.showModal();
+  $("dcarteira_x").focus();
+}
+
+// Quadradinho da falta: mostra, por categoria e na ordem de prioridade,
+// quanto da meta desta carteira o saldo atual já cobre e onde ainda falta.
+// Só lê os dados (calc) — não altera nada.
+function abrirFaltaCarteira(id){
+  const k = calc().carts.find(x => x.w.id === id);
+  const dlg = $("dcarteira");
+  if (!k || !dlg) return;
+  const linhas = (k.detalhe || []).filter(z => Math.abs(z.metaUsd) > 0.005 || Math.abs(z.faltaUsd) > 0.005);
+  const comFalta = linhas.filter(z => z.faltaUsd > 0.005);
+  const nomesFalta = comFalta.map(z => z.nome);
+  const listaNomes = nomesFalta.length > 1
+    ? nomesFalta.slice(0,-1).join(", ") + " e " + nomesFalta[nomesFalta.length-1]
+    : (nomesFalta[0] || "");
+  const resumo = !comFalta.length
+    ? "Nada faltando nesta carteira: o saldo cobre todas as reservas."
+    : comFalta.length === 1
+      ? `Toda a falta está em ${listaNomes}.`
+      : `A falta está em ${listaNomes}.`;
+  const somaFaltaExibida = linhas.reduce((x,z) => x + Math.round(z.faltaUsd*100), 0);
+  const somaCobertoExibida = linhas.reduce((x,z) => x + Math.round(z.cobertoUsd*100), 0);
+  const notaArredondamento = (somaFaltaExibida !== Math.round(k.falta*100) || somaCobertoExibida !== Math.round(k.coberto*100))
+    ? `<p class="vazio">Somando as linhas já arredondadas pode dar 1 centavo de diferença; os totais são os valores exatos.</p>` : "";
+  $("dcarteira_t").textContent = "Onde falta juntar — " + k.w.nome;
+  $("dcarteira_corpo").innerHTML = linhas.length
+    ? `<p class="vazio"><b>${esc(resumo)}</b> Falta juntar <b>${U(k.falta)}</b> (${R(k.falta*k.cot)}), usando a cotação de ${R(k.cot)} por US$ 1. O saldo atual cobre as categorias nesta ordem.</p>
+       <div class="dcarteira-lista">${linhas.map(z => `<div class="dcarteira-falta-linha">
+         <div class="dcarteira-linha"><span>${esc(z.nome)}</span><b class="${z.faltaUsd > 0.005 ? "falta-num" : ""}">${z.faltaUsd > 0.005 ? "Falta " + U(z.faltaUsd) : "Coberto"}</b></div>
+         <small class="vazio">Meta ${U(z.metaUsd)} (${R(z.metaBrl)}) · Coberto pelo saldo ${U(z.cobertoUsd)} (${R(z.cobertoBrl)}) · Falta ${U(z.faltaUsd)} (${R(z.faltaBrl)})</small>
+       </div>`).join("")}
+       <div class="dcarteira-linha dcarteira-total"><span>Total</span><b>Meta ${U(k.rem)} · Coberto ${U(k.coberto)} · Falta ${U(k.falta)}</b></div></div>${notaArredondamento}`
+    : `<p class="vazio">Nenhuma reserva em dólar nesta carteira por enquanto. Falta juntar: <b>${U(k.falta)}</b>.</p>`;
   if (!dlg.open) dlg.showModal();
   $("dcarteira_x").focus();
 }
@@ -1099,6 +1157,7 @@ document.addEventListener("click", e => {
   const d = b.dataset;
   if (d.aba) abas(d.aba);
   else if (d.carteiraDetalhe) abrirDetalheCarteira(d.carteiraDetalhe);
+  else if (d.carteiraFalta) abrirFaltaCarteira(d.carteiraFalta);
   else if (d.st) abrirSituacao(...d.st.split("|"));
   else if (d.ed) abrir(...d.ed.split("|"));
   else if (d.add) abrir(d.add);
