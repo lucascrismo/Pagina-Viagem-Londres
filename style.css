@@ -263,17 +263,21 @@ body.tela-home .rodape{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.75)}
 .topo>b{flex:none;white-space:nowrap}
 @media (max-width:480px){.selo-parcial{margin-left:4px;font-size:.68rem}}
 
-/* ---- Carteiras: valores com moeda e meta clicável (Versão 31) ---- */
-.carteiras-lista{display:grid;gap:12px;margin-top:8px}
-.carteira-linha{border-top:1px solid var(--borda);padding-top:10px}
-.carteira-linha:first-child{border-top:0;padding-top:0}
-.carteira-nome{line-height:1.3}
-.carteira-nums{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:8px;align-items:start}
+/* ---- Carteiras: pessoa uma vez, provedor em sublinha (Versão 36) ---- */
+.carteiras-lista{display:grid;margin-top:6px}
+.carteira-grupo{border-top:1px solid var(--borda);padding:12px 0}
+.carteira-grupo:first-child{border-top:0;padding-top:8px}
+.carteira-grupo:last-child{padding-bottom:2px}
+.carteira-pessoa{margin:0 0 8px;font-size:1rem;line-height:1.3;font-weight:700;overflow-wrap:anywhere}
+.carteira-sublinhas{display:grid;gap:12px}
+.carteira-sublinha{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:start;padding-left:14px}
+.carteira-provedor{min-width:0;padding-top:1.98rem;color:var(--suave);font-size:.9rem;line-height:1.3;font-weight:600;overflow-wrap:anywhere}
+.carteira-nums{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:start}
 .carteira-metrica{display:flex;flex-direction:column;align-items:flex-start;min-width:0;color:var(--suave);font-size:.76rem;line-height:1.3;text-align:left}
 .carteira-metrica small{display:block;min-height:2.6em;color:var(--suave);font-size:1em;line-height:1.3;overflow-wrap:anywhere}
 .carteira-metrica b{display:block;color:var(--texto);font-size:.92rem;line-height:1.3;white-space:nowrap;font-variant-numeric:tabular-nums}
 .carteira-metrica b.falta-num{color:var(--vermelho)}
-button.carteira-meta{appearance:none;background:none;border:0;border-radius:8px;padding:2px 4px;margin:-2px -4px;font-family:inherit;font-size:.76rem;cursor:pointer}
+button.carteira-meta{appearance:none;background:none;border:0;border-radius:8px;padding:0;margin:0;font-family:inherit;font-size:.76rem;cursor:pointer}
 button.carteira-meta:hover{background:color-mix(in srgb,var(--azul) 8%,transparent)}
 button.carteira-meta em{color:var(--azul);font-size:.72rem;font-style:normal;font-weight:700;line-height:1.3;text-decoration:underline;text-underline-offset:2px}
 .dcarteira{width:min(92vw,440px);max-width:92vw;max-height:90vh;overflow-x:hidden;overflow-y:auto}
@@ -296,9 +300,13 @@ button.carteira-meta em{color:var(--azul);font-size:.72rem;font-style:normal;fon
 .dcarteira-falta-linha .dcarteira-linha{border-bottom:0;padding-bottom:2px}
 .dcarteira-falta-linha small{display:block;line-height:1.45}
 .dcarteira-falta-linha .falta-num{color:var(--vermelho)}
+@media (max-width:680px){
+  .carteira-sublinha{grid-template-columns:minmax(0,1fr);gap:6px;padding-left:12px}
+  .carteira-provedor{padding-top:0;color:var(--texto)}
+  .carteira-metrica b{font-size:.86rem}
+}
 @media (max-width:560px){
   .carteira-nums{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .carteira-metrica b{font-size:.86rem}
   .dcarteira-linha{gap:10px}
   .dcarteira-linha b{white-space:normal}
 }

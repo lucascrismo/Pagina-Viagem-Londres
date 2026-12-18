@@ -291,7 +291,25 @@ function resumo(){
   if (c.cotZero && c.temDolarRes) avisos.push("Defina a cotação do dólar para converter as reservas em dólar.");
   if (c.faltaReais > 0.005) avisos.push("Falta reservar " + R(c.faltaReais) + " em reais para cobrir essa reserva.");
   const avisoRes = avisos.length ? `<p class="vazio" style="color:var(--vermelho)">⚠️ ${avisos.join(" ")}</p>` : "";
-  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><p class="vazio" style="margin:6px 0 0">Meta das reservas é quanto esta carteira precisa ter separado para os gastos já reservados. Toque na meta para ver para onde vai, ou em “Falta juntar” para ver onde está faltando.</p><div class="carteiras-lista">${c.carts.map(k => `<div class="carteira-linha"><div class="carteira-nome"><b>${esc(rotuloW(k.w))}</b></div><div class="carteira-nums"><span class="carteira-metrica"><small>Saldo atual</small><b>${U(k.cur)}</b></span><button type="button" class="carteira-metrica carteira-meta" data-carteira-detalhe="${esc(k.w.id)}" aria-haspopup="dialog" aria-label="Ver para onde vai a meta das reservas de ${esc(rotuloW(k.w))}: ${U(k.rem)}"><small>Meta das reservas</small><b>${U(k.rem)}</b><em>ver detalhes</em></button><span class="carteira-metrica"><small>Já coberto pelo saldo</small><b>${U(k.coberto)}</b></span>${k.falta > 0.005 ? `<button type="button" class="carteira-metrica carteira-meta carteira-falta" data-carteira-falta="${esc(k.w.id)}" aria-haspopup="dialog" aria-label="Ver onde falta juntar na carteira de ${esc(rotuloW(k.w))}: ${U(k.falta)}"><small>Falta juntar</small><b class="falta-num">${U(k.falta)}</b><em>ver detalhes</em></button>` : `<span class="carteira-metrica"><small>Falta juntar</small><b>${U(k.falta)}</b></span>`}<span class="carteira-metrica"><small>Livre para gastar</small><b>${U(k.free)}</b></span></div></div>`).join("")}</div></div>` : "";
+  const gruposCarteiras = [];
+  const indiceGruposCarteiras = new Map();
+  c.carts.forEach(k => {
+    const nome = String((k.w && k.w.nome) || "—").trim() || "—";
+    const chave = nome.toLocaleLowerCase("pt-BR");
+    let grupo = indiceGruposCarteiras.get(chave);
+    if (!grupo) {
+      grupo = {nome, carts:[]};
+      indiceGruposCarteiras.set(chave, grupo);
+      gruposCarteiras.push(grupo);
+    }
+    grupo.carts.push(k);
+  });
+  const metricasCarteira = k => `<div class="carteira-nums"><span class="carteira-metrica"><small>Saldo atual</small><b>${U(k.cur)}</b></span><button type="button" class="carteira-metrica carteira-meta" data-carteira-detalhe="${esc(k.w.id)}" aria-haspopup="dialog" aria-label="Ver para onde vai a meta das reservas de ${esc(rotuloW(k.w))}: ${U(k.rem)}"><small>Meta das reservas</small><b>${U(k.rem)}</b><em>ver detalhes</em></button><span class="carteira-metrica"><small>Já coberto pelo saldo</small><b>${U(k.coberto)}</b></span>${k.falta > 0.005 ? `<button type="button" class="carteira-metrica carteira-meta carteira-falta" data-carteira-falta="${esc(k.w.id)}" aria-haspopup="dialog" aria-label="Ver onde falta juntar na carteira de ${esc(rotuloW(k.w))}: ${U(k.falta)}"><small>Falta juntar</small><b class="falta-num">${U(k.falta)}</b><em>ver detalhes</em></button>` : `<span class="carteira-metrica"><small>Falta juntar</small><b>${U(k.falta)}</b></span>`}<span class="carteira-metrica"><small>Livre para gastar</small><b>${U(k.free)}</b></span></div>`;
+  const sublinhaCarteira = k => {
+    const provedor = String((k.w && k.w.provedor) || "").trim() || "Carteira";
+    return `<div class="carteira-sublinha"><div class="carteira-provedor">${esc(provedor)}</div>${metricasCarteira(k)}</div>`;
+  };
+  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><p class="vazio" style="margin:6px 0 0">Meta das reservas é quanto esta carteira precisa ter separado para os gastos já reservados. Toque na meta para ver para onde vai, ou em “Falta juntar” para ver onde está faltando.</p><div class="carteiras-lista">${gruposCarteiras.map(grupo => `<section class="carteira-grupo"><h3 class="carteira-pessoa">${esc(grupo.nome)}</h3><div class="carteira-sublinhas">${grupo.carts.map(sublinhaCarteira).join("")}</div></section>`).join("")}</div></div>` : "";
   $("resumo").innerHTML =
    `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "Dias para a saída" : dd === 1 ? "Dia para a saída" : "Boa viagem!"}</span></div>${ok("gastos") ? anel(pc) : ""}</div>
     ${avisoSecreto}
