@@ -129,20 +129,39 @@ const esc = s => String(s==null?"":s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":
 const total = i => (i.totalFixo!=null && i.totalFixo!=="") ? Number(i.totalFixo) : (+i.qtd||0)*(+i.valor||0)*(+i.pax||1);
 const soma = (c,p) => c.itens.filter(i => p===undefined || !!i.pago===p).reduce((s,i) => s+total(i), 0);
 const todos = p => estado.categorias.reduce((s,c) => s+soma(c,p), 0);
-// Situação do item: pend (sem dinheiro separado), res (reservado: será pago com dinheiro que já existe) ou pago
-const sit = i => i.pago ? "pago" : (i.res ? "res" : "pend");
+// Situação do item: pend (sem dinheiro separado), res (meta reservada),
+// parcial (só parte da meta já foi separada) ou pago. Sem "valorReservado"
+// no item, a parcialidade é derivada do fundo disponível (caso atual de
+// Outros gastos); com o campo, ela é explícita e reutilizável em qualquer
+// categoria de uma viagem futura, sem hardcode de nomes.
+const ehParcial = i => !i.pago && !!(i.res && i.res.valorReservado != null);
+const sit = i => i.pago ? "pago" : (ehParcial(i) ? "parcial" : (i.res ? "res" : "pend"));
 const somaSit = (c,s) => c.itens.filter(i => sit(i) === s).reduce((x,i) => x+total(i), 0);
+const valorReservado = i => {
+  if (i.pago || !i.res) return 0;
+  const t = total(i);
+  if (i.res.valorReservado == null) return t;
+  const v = numeroBR(i.res.valorReservado);
+  return Math.min(t, Math.max(0, Number.isFinite(v) ? v : 0));
+};
+const faltaParcialItem = i => ehParcial(i) ? Math.max(0, total(i)-valorReservado(i)) : 0;
+const somaReservado = c => c.itens.reduce((x,i) => x+valorReservado(i), 0);
+const somaFaltaParcial = c => c.itens.reduce((x,i) => x+faltaParcialItem(i), 0);
 const n2 = v => zeroLimpo(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
 const pct2 = v => String(Math.round((+v||0)*100)/100).replace(".", ",");
-const descRes = r => !r ? "" : (r.f === "reais" ? "Caixa em reais" : "Dólar · " + (r.c||[]).map(x => nomeW(x.w) + " " + pct2(x.p) + "%").join(" + "));
+const descRes = i => {
+  const r = i && i.res; if (!r) return "";
+  const fonte = r.f === "reais" ? "Caixa em reais" : "Dólar · " + (r.c||[]).map(x => nomeW(x.w) + " " + pct2(x.p) + "%").join(" + ");
+  return ehParcial(i) ? fonte + " · já reservado " + R(valorReservado(i)) + " de " + R(total(i)) + " · falta " + R(faltaParcialItem(i)) : fonte;
+};
 
 function calc(){
   const T=todos(), P=todos(true), g=estado.config, cot=+g.cotacao||0;
   // reservas: dinheiro separado para itens ainda não pagos
   let Rr=0, Rorf=0; const RvW={};
   estado.categorias.forEach(c => c.itens.forEach(i => {
-    if (sit(i) !== "res") return;
-    const t = total(i);
+    if (!i.res || i.pago) return;
+    const t = valorReservado(i);
     if (i.res.f === "reais") { Rr += t; return; }
     const cs = (i.res.c||[]).filter(x => +x.p > 0), sp = cs.reduce((x,k) => x+(+k.p), 0);
     if (!cs.length || !sp) { Rorf += t; return; }
@@ -150,7 +169,7 @@ function calc(){
   }));
   const Rd = Object.keys(RvW).reduce((x,k) => x+RvW[k], 0) + Rorf;
   const Cd = cot > 0 ? Rd : 0;            // sem cotação, a reserva em dólar não pode ser convertida e continua como pendente
-  const C = Rr + Cd, D = T-P-C;           // D = pendente sem nenhuma reserva
+  const C = Rr + Cd, D = T-P-C;           // D = pendente + falta de parcial explícito
   const ar = estado.aportes.reduce((x,a) => x+totA(a), 0);
   const nv = estado.conversoes.filter(v => !v.base);
   const usdTot = estado.carteiras.reduce((x,w) => x + (+w.usd||0), 0) + nv.reduce((x,v) => x+v.usd, 0);
@@ -162,49 +181,35 @@ function calc(){
     const RvU = cot > 0 ? (RvW[w.id]||0)/cot : 0, rem = Math.max(0, RvU-S), cur = B-S;
     const coberto = Math.min(Math.max(cur,0), rem);
     return {w, B, S, RvU, rem, cur, coberto, falta: Math.max(rem-Math.max(cur,0),0),
-      free: Math.max(cur-rem,0), cobertura: rem > 0 ? coberto/rem : 1};
+      free: Math.max(cur-rem,0)};
   });
   const usdAtual = carts.reduce((x,k) => x+k.cur, 0), convAtual = usdAtual*cot;
   const reservaDolar = carts.reduce((x,k) => x+k.rem, 0)*cot + (cot > 0 ? Rorf : 0);
   // Livre nunca é negativo na apresentação: insuficiência vira "falta".
-  const coberturaReais = Rr > 0 ? Math.min(Math.max(caixa,0), Rr)/Rr : 1;
   const livreReais = Math.max(caixa-Rr,0), faltaReais = Math.max(Rr-Math.max(caixa,0),0);
   const livreDolar = Math.max(convAtual-reservaDolar,0), faltaDolar = Math.max(reservaDolar-convAtual,0);
   const dispLivre = Math.max(caixa+convAtual-Rr-reservaDolar,0);
-  // Cobertura proporcional em tudo: cada parte reservada é coberta na mesma
-  // proporção do saldo da sua origem (caixa em reais ou carteira em dólar).
-  // Excedente de uma origem abate proporcionalmente a falta das demais.
+  // Cobertura das categorias por prioridade: o fundo disponível
+  // (caixa em reais + dólar nas carteiras) cobre integralmente as metas
+  // reservadas na ordem em que as categorias aparecem no Resumo/Gastos.
+  // A falta fica concentrada na primeira meta que o fundo não alcança e,
+  // se o fundo cair mais, nas metas seguintes dessa mesma ordem. Reordenar
+  // as categorias muda essa prioridade. "disp" usa o dólar antes das
+  // despesas porque a parte da reserva já gasta continua coberta; assim a
+  // soma das faltas das categorias reconcilia com o "falta juntar".
   const coberturaIncerta = cot <= 0 && Rd > 0;
+  let fundoReservas = Math.max(0, disp);
   const cobertura = estado.categorias.map(c => {
-    const reservado = somaSit(c, "res");
-    let coberto = 0;
-    if (coberturaIncerta) coberto = reservado;
-    else c.itens.forEach(i => {
-      if (sit(i) !== "res") return;
-      const t = total(i);
-      if (i.res.f === "reais") { coberto += t*coberturaReais; return; }
-      const cs = (i.res.c||[]).filter(x => +x.p > 0), sp = cs.reduce((x,k) => x+(+k.p), 0);
-      if (!cs.length || !sp) return; // sem carteira: falta até haver excedente
-      cs.forEach(x => {
-        const cart = carts.find(k => k.w.id === x.w);
-        if (cart) coberto += t*(+x.p)/sp*cart.cobertura;
-      });
-    });
-    coberto = Math.min(reservado, Math.max(0,coberto));
-    return {id:c.id, reservado, coberto, faltaReservar: Math.max(0,reservado-coberto)};
+    const reservado = somaReservado(c), faltaParcial = somaFaltaParcial(c), meta = reservado+faltaParcial;
+    const coberto = coberturaIncerta ? reservado : Math.min(reservado, fundoReservas);
+    if (!coberturaIncerta) fundoReservas = Math.max(0, fundoReservas-coberto);
+    const faltaReservar = Math.max(0,reservado-coberto);
+    // faltaExibicao é a falta total da meta da categoria. No parcial
+    // explícito ela soma a parte ainda não separada; no derivado, é só a
+    // parte da meta que o fundo ainda não alcançou. Sem dupla contagem:
+    // faltaReservarTotal usa só faltaReservar e o restante cai no pendente.
+    return {id:c.id, reservado, meta, faltaParcial, coberto, faltaReservar, faltaExibicao: Math.max(0,meta-coberto)};
   });
-  if (!coberturaIncerta) {
-    const excedente = livreReais + carts.reduce((x,k) => x+k.free,0)*cot;
-    const faltaInicial = cobertura.reduce((x,k) => x+k.faltaReservar,0);
-    if (excedente > 0 && faltaInicial > 0) {
-      const abate = Math.min(excedente, faltaInicial);
-      cobertura.forEach(k => {
-        const extra = abate*k.faltaReservar/faltaInicial;
-        k.coberto = Math.min(k.reservado, k.coberto+extra);
-        k.faltaReservar = Math.max(0,k.reservado-k.coberto);
-      });
-    }
-  }
   const faltaReservarTotal = cobertura.reduce((x,k) => x + k.faltaReservar, 0);
   const falta = coberturaIncerta ? Math.max(D-dispLivre,0)
     : Math.max(Rr+reservaDolar+D-(caixa+convAtual),0);
@@ -217,15 +222,15 @@ function calc(){
 const anel = pc => `<svg viewBox="0 0 80 80" class="anel" role="img" aria-label="${pc}% pago"><circle cx="40" cy="40" r="34" fill="none" stroke="var(--borda)" stroke-width="9"/><circle cx="40" cy="40" r="34" fill="none" stroke="var(--verde)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(2*Math.PI*34*pc/100).toFixed(1)} 999" transform="rotate(-90 40 40)"/><text x="40" y="46" text-anchor="middle" font-size="18" font-weight="800" fill="var(--texto)">${pc}%</text></svg>`;
 const pctDe = (a,b) => b ? Math.min(100, Math.max(0, Math.round(a/b*10000)/100)) : 0;
 const barra = (a,b,r,f) => `<div class="trilho" role="img" aria-label="Pago ${R(a)}${r ? ", reservado coberto " + R(r) : ""}${f ? ", falta reservar " + R(f) : ""}"><i style="width:${pctDe(a,b)}%"></i>${r ? `<i class="r" style="width:${pctDe(r,b)}%"></i>` : ""}${f ? `<i class="falta-reserva" style="width:${pctDe(f,b)}%"></i>` : ""}</div>`;
-const coberturaDe = (c,k) => (c.cobertura || []).find(x => x.id === k.id) || {reservado:somaSit(k,"res"), coberto:somaSit(k,"res"), faltaReservar:0};
-const seloParcial = cov => cov.faltaReservar > 0.005 ? ` <span class="selo-parcial">Reserva parcial</span>` : "";
+const coberturaDe = (c,k) => (c.cobertura || []).find(x => x.id === k.id) || {reservado:somaReservado(k), meta:somaReservado(k)+somaFaltaParcial(k), faltaParcial:somaFaltaParcial(k), coberto:somaReservado(k), faltaReservar:0, faltaExibicao:somaFaltaParcial(k)};
+const seloParcial = cov => cov.faltaExibicao > 0.005 ? ` <span class="selo-parcial">Reserva parcial</span>` : "";
 const textoCategoria = (k,cov) => {
-  const t = soma(k), p = soma(k,true), rs = somaSit(k,"res"), pend = somaSit(k,"pend");
-  return cov.faltaReservar > 0.005
-    ? `Pago ${R(p)} · Reservado ${R(cov.coberto)} de ${R(rs)} · Falta reservar ${R(cov.faltaReservar)} · Pendente ${R(pend)}`
-    : `Pago ${R(p)}${rs ? " · Reservado " + R(rs) : ""} · Pendente ${R(pend)}`;
+  const p = soma(k,true), pend = somaSit(k,"pend");
+  return cov.faltaExibicao > 0.005
+    ? `Pago ${R(p)} · Reservado ${R(cov.coberto)} de ${R(cov.meta)} · Falta reservar ${R(cov.faltaExibicao)} · Pendente ${R(pend)}`
+    : `Pago ${R(p)}${cov.meta ? " · Reservado " + R(cov.meta) : ""} · Pendente ${R(pend)}`;
 };
-const barraCategoria = (k,cov) => barra(soma(k,true), soma(k), cov.coberto, cov.faltaReservar);
+const barraCategoria = (k,cov) => barra(soma(k,true), soma(k), cov.coberto, cov.faltaExibicao);
 
 function resumo(){
   const ok = s => nivelSecao(s) !== "nenhum";
@@ -242,7 +247,7 @@ function resumo(){
   if (c.cotZero && c.temDolarRes) avisos.push("Defina a cotação do dólar para converter as reservas em dólar.");
   if (c.faltaReais > 0.005) avisos.push("Falta reservar " + R(c.faltaReais) + " em reais para cobrir essa reserva.");
   const avisoRes = avisos.length ? `<p class="vazio" style="color:var(--vermelho)">⚠️ ${avisos.join(" ")}</p>` : "";
-  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><div class="carteiras-lista">${c.carts.map(k => `<div class="carteira-linha"><div class="topo"><b>${esc(k.w.nome)}</b><span>Saldo <b>${n2(k.cur)}</b></span></div><div class="carteira-nums"><span>Meta reservada<b>${n2(k.rem)}</b></span><span>Coberto<b>${n2(k.coberto)}</b></span><span>Falta<b class="${k.falta > 0.005 ? "falta-num" : ""}">${n2(k.falta)}</b></span><span>Livre<b>${n2(k.free)}</b></span></div></div>`).join("")}</div><p class="vazio" style="margin:6px 0 0">Valores em US$. Falta é o dólar ainda a comprar para cobrir a meta reservada; o livre nunca fica negativo.</p></div>` : "";
+  const carteirasCard = (c.RdAtivo && c.carts.length) ? `<div class="card"><h2>👛 Dólar por carteira</h2><div class="carteiras-lista">${c.carts.map(k => `<div class="carteira-linha"><div class="topo"><b>${esc(k.w.nome)}</b><span>Saldo <b>${n2(k.cur)}</b></span></div><div class="carteira-nums"><span>Meta reservada<b>${n2(k.rem)}</b></span><span>Coberto<b>${n2(k.coberto)}</b></span><span>Falta<b class="${k.falta > 0.005 ? "falta-num" : ""}">${n2(k.falta)}</b></span><span>Livre<b>${n2(k.free)}</b></span></div></div>`).join("")}</div><p class="vazio" style="margin:6px 0 0">Valores em US$. A falta é por carteira, para o cartão de cada pessoa; no total da viagem, as categorias são cobertas na ordem do Resumo/Gastos. O livre nunca fica negativo.</p></div>` : "";
   $("resumo").innerHTML =
    `<div class="hero"><div><small>${esc(viagem ? viagem.nome : "")}</small><b>${dd > 0 ? dd : "✈"}</b><span>${dd > 1 ? "Dias para a saída" : dd === 1 ? "Dia para a saída" : "Boa viagem!"}</span></div>${ok("gastos") ? anel(pc) : ""}</div>
     ${avisoSecreto}
@@ -1011,9 +1016,9 @@ function gastos(){
       <div class="topo"><h2>${esc(cat.nome)}${seloParcial(cov)}</h2><b>${R(soma(cat))}</b></div>${barraCategoria(cat,cov)}<small class="vazio" style="display:block;margin-top:4px">${textoCategoria(cat,cov)}</small>
       ${cat.itens.length ? cat.itens.map(i =>
         `<div class="item">
-          <button class="nome" data-ed="${cat.id}|${i.id}">${i.secreto ? "🔒 " : ""}${esc(i.nome)}<small>${esc(i.obs)}</small>${sit(i) === "res" ? `<small>🔖 ${esc(descRes(i.res))}</small>` : ""}</button>
+          <button class="nome" data-ed="${cat.id}|${i.id}">${i.secreto ? "🔒 " : ""}${esc(i.nome)}<small>${esc(i.obs)}</small>${i.res && !i.pago ? `<small>🔖 ${esc(descRes(i))}</small>` : ""}</button>
           <span>${R(total(i))}</span>
-          <button class="st ${sit(i) === "pago" ? "pago" : sit(i) === "res" ? "res" : ""}" data-st="${cat.id}|${i.id}">${{pago:"Pago", res:"Reservado", pend:"Pendente"}[sit(i)]}</button>
+          <button class="st ${sit(i) === "pago" ? "pago" : (sit(i) === "res" || sit(i) === "parcial") ? "res" : ""}" data-st="${cat.id}|${i.id}">${{pago:"Pago", res:"Reservado", parcial:"Reservado parcial", pend:"Pendente"}[sit(i)]}</button>
         </div>`).join("") : `<p class="vazio">Nenhum item ainda.</p>`}
       <button class="add" data-add="${cat.id}">+ Adicionar item</button>
     </section>`; }).join("");
@@ -1043,7 +1048,7 @@ function abrir(cid, iid){
   $("f_obs").value = it ? (it.obs||"") : "";
   $("f_pago").value = it ? sit(it) : "pend";
   $("f_res_slot").innerHTML = resHTML(it && it.res);
-  $("f_res_slot").hidden = $("f_pago").value !== "res";
+  $("f_res_slot").hidden = !["res","parcial"].includes($("f_pago").value);
   if (!$("f_res_slot").hidden) avisoRes($("f_res_slot"));
   $("f_secreto").checked = !!(it && it.secreto);
   $("f_secreto_box").hidden = false;   // pode marcar ou desmarcar a qualquer momento
@@ -1303,9 +1308,13 @@ function confirmaSegredo(it, quer){
 
 // ---- Situação do item: pendente, reservado ou pago ----
 function resHTML(r){
-  const wal = estado.carteiras, f = r ? r.f : "reais", sel = {};
+  const wal = estado.carteiras, f = r ? r.f : "reais", sel = {}, parcial = !!(r && r.valorReservado != null);
   if (r && r.f === "dolar") (r.c || []).forEach(x => { sel[x.w] = x.p; });
   return `<div class="resblk">
+    <div data-parcial="1"${parcial ? "" : " hidden"}>
+      <label>Valor já reservado (R$)<input type="text" inputmode="decimal" autocomplete="off" data-valor-reservado="1" value="${parcial ? esc(String(r.valorReservado).replace(".", ",")) : ""}" placeholder="Ex.: 600,00"></label>
+      <p class="vazio aviso-parcial"></p>
+    </div>
     <label>De onde sai o dinheiro<select data-fonte="1"><option value="reais"${f==="reais"?" selected":""}>Caixa em reais</option>${wal.length ? `<option value="dolar"${f==="dolar"?" selected":""}>Dólar (carteiras)</option>` : ""}</select></label>
     <div data-wals="1"${f==="dolar" ? "" : " hidden"}>
       ${wal.map(w => `<div class="wrow"><label class="chk"><input type="checkbox" data-wk="${w.id}"${sel[w.id]!==undefined?" checked":""}> ${esc(w.nome)}</label><span><input type="number" class="pct" step="any" min="0" max="100" inputmode="decimal" data-wp="${w.id}" value="${sel[w.id]!==undefined ? sel[w.id] : ""}"> %</span></div>`).join("")}
@@ -1318,23 +1327,47 @@ function redistribuir(blk){
   const parte = Math.round(10000/n)/100;
   ck.forEach((i,k) => { blk.querySelector(`[data-wp="${i.dataset.wk}"]`).value = k < n-1 ? parte : Math.round((100-parte*(n-1))*100)/100; });
 }
-function lerRes(blk){
-  if (blk.querySelector("[data-fonte]").value === "reais") return {f:"reais"};
+function lerRes(blk, parcial, totalItem){
+  let valorReservado;
+  if (parcial) {
+    valorReservado = numeroBR(blk.querySelector("[data-valor-reservado]").value);
+    if (!Number.isFinite(valorReservado) || valorReservado < 0 || valorReservado > totalItem + 0.005)
+      return {erro:"Informe o valor já reservado entre R$ 0,00 e " + R(totalItem) + "."};
+    valorReservado = Math.round(valorReservado*100)/100;
+  }
+  const base = parcial ? {valorReservado} : {};
+  if (blk.querySelector("[data-fonte]").value === "reais") return {f:"reais", ...base};
   const cs = [...blk.querySelectorAll("[data-wk]")].filter(i => i.checked).map(i => ({w:i.dataset.wk, p:+blk.querySelector(`[data-wp="${i.dataset.wk}"]`).value || 0}));
   if (!cs.length) return {erro:"Marque ao menos uma carteira."};
   const sp = cs.reduce((x,c) => x+c.p, 0);
   if (Math.abs(sp-100) > 0.01) return {erro:"Os percentuais precisam somar 100% (agora somam " + pct2(sp) + "%)."};
-  return {f:"dolar", c:cs};
+  return {f:"dolar", c:cs, ...base};
 }
-const lerSituacao = (s, slot) => { if (s !== "res") return {s}; const r = lerRes(slot.querySelector(".resblk")); return r.erro ? r : {s, r}; };
-function gravarSituacao(it, st){ if (st.s === "res") { it.res = st.r; it.pago = false; } else { delete it.res; it.pago = st.s === "pago"; } }
+const lerSituacao = (s, slot) => {
+  if (s !== "res" && s !== "parcial") return {s};
+  const r = lerRes(slot.querySelector(".resblk"), s === "parcial", totalSlot(slot));
+  return r.erro ? r : {s, r};
+};
+function gravarSituacao(it, st){ if (st.s === "res" || st.s === "parcial") { it.res = st.r; it.pago = false; } else { delete it.res; it.pago = st.s === "pago"; } }
 function totalSlot(slot){
   if (slot.id === "f_res_slot") { const f = $("f_fixo").value; return total({totalFixo: f === "" ? null : f, qtd: +$("f_qtd").value||0, valor: +$("f_valor").value||0, pax: +$("f_pax").value||1}); }
   return +slot.dataset.total || 0;
 }
 function avisoRes(slot){
   const blk = slot.querySelector(".resblk"); if (!blk) return;
-  const t = totalSlot(slot), cot = +estado.config.cotacao || 0, av = blk.querySelector(".aviso");
+  const totalItem = totalSlot(slot), cot = +estado.config.cotacao || 0, av = blk.querySelector(".aviso");
+  const boxParcial = blk.querySelector("[data-parcial]"), parcial = boxParcial && !boxParcial.hidden;
+  let t = totalItem;
+  if (parcial) {
+    const v = numeroBR(blk.querySelector("[data-valor-reservado]").value), ap = blk.querySelector(".aviso-parcial");
+    if (Number.isFinite(v) && v >= 0 && v <= totalItem + 0.005) {
+      t = Math.min(totalItem, v);
+      ap.textContent = "Já reservado " + R(t) + " de " + R(totalItem) + " · falta reservar " + R(Math.max(0,totalItem-t)) + ".";
+    } else {
+      t = 0;
+      ap.textContent = "Informe um valor entre R$ 0,00 e " + R(totalItem) + ".";
+    }
+  }
   if (blk.querySelector("[data-fonte]").value === "reais") { av.textContent = t ? "Separa " + R(t) + " do caixa em reais." : ""; return; }
   const cs = [...blk.querySelectorAll("[data-wk]")].filter(i => i.checked).map(i => ({nome: i.parentElement.textContent.trim(), p: +blk.querySelector(`[data-wp="${i.dataset.wk}"]`).value || 0}));
   av.textContent = (cot > 0 ? "" : "Defina a cotação do dólar no Resumo para converter. ") + cs.map(c => c.nome + ": " + R(t*c.p/100) + (cot > 0 ? " ≈ " + U(t*c.p/100/cot) : "")).join(" · ");
@@ -1347,7 +1380,7 @@ function abrirSituacao(cid, iid){
   $("ds_sit").value = sit(it);
   $("ds_res_slot").dataset.total = total(it);
   $("ds_res_slot").innerHTML = resHTML(it.res);
-  $("ds_res_slot").hidden = $("ds_sit").value !== "res";
+  $("ds_res_slot").hidden = !["res","parcial"].includes($("ds_sit").value);
   if (!$("ds_res_slot").hidden) avisoRes($("ds_res_slot"));
   $("dsit").showModal();
 }
@@ -1361,7 +1394,10 @@ document.addEventListener("change", e => {
   const t = e.target;
   if (t.id === "f_pago" || t.id === "ds_sit") {
     const slot = $(t.id === "f_pago" ? "f_res_slot" : "ds_res_slot");
-    slot.hidden = t.value !== "res"; if (!slot.hidden) avisoRes(slot);
+    slot.hidden = !["res","parcial"].includes(t.value);
+    const boxParcial = slot.querySelector("[data-parcial]");
+    if (boxParcial) boxParcial.hidden = t.value !== "parcial";
+    if (!slot.hidden) avisoRes(slot);
     return;
   }
   const blk = t.closest && t.closest(".resblk"); if (!blk) return;
@@ -1374,7 +1410,7 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("input", e => {
   const t = e.target, blk = t.closest && t.closest(".resblk");
-  if (blk && t.dataset.wp !== undefined) avisoRes(blk.parentElement);
+  if (blk && (t.dataset.wp !== undefined || t.dataset.valorReservado !== undefined)) avisoRes(blk.parentElement);
   if (["f_qtd","f_valor","f_pax","f_fixo"].includes(t.id) && !$("f_res_slot").hidden) avisoRes($("f_res_slot"));
 });
 

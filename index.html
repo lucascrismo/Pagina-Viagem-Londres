@@ -70,7 +70,7 @@
     </div>
   </main>
   </section>
-  <footer class="rodape"><span>Desenvolvido por Lucas Cristian De Moraes</span><small>Versão 28 · 17/12/2026</small></footer>
+  <footer class="rodape"><span>Desenvolvido por Lucas Cristian De Moraes</span><small>Versão 29 · 17/12/2026</small></footer>
 </div>
 
 <dialog id="dv">
@@ -120,7 +120,7 @@
 
 <dialog id="dsit">
   <h2 id="ds_t">Situação do item</h2>
-  <label>Situação<select id="ds_sit"><option value="pend">Pendente (sem reserva)</option><option value="res">Reservado (dinheiro separado)</option><option value="pago">Pago (dinheiro já saiu)</option></select></label>
+  <label>Situação<select id="ds_sit"><option value="pend">Pendente (sem reserva)</option><option value="res">Reservado (dinheiro separado)</option><option value="parcial">Reservado parcial (parte separada)</option><option value="pago">Pago (dinheiro já saiu)</option></select></label>
   <div id="ds_res_slot" hidden></div>
   <div class="acoes"><button class="btn" id="ds_sal">Salvar</button><button class="btn sec" id="ds_can">Cancelar</button></div>
 </dialog>
@@ -159,7 +159,7 @@
   <label>Pessoas<input id="f_pax" type="number" step="1" inputmode="numeric"></label>
   <label>Total fixo em R$ (opcional, substitui o cálculo)<input id="f_fixo" type="number" step="any" inputmode="decimal"></label>
   <label>Observação<input id="f_obs"></label>
-  <label>Situação<select id="f_pago"><option value="pend">Pendente (sem reserva)</option><option value="res">Reservado (dinheiro separado)</option><option value="pago">Pago (dinheiro já saiu)</option></select></label>
+  <label>Situação<select id="f_pago"><option value="pend">Pendente (sem reserva)</option><option value="res">Reservado (dinheiro separado)</option><option value="parcial">Reservado parcial (parte separada)</option><option value="pago">Pago (dinheiro já saiu)</option></select></label>
   <div id="f_res_slot" hidden></div>
   <div id="f_secreto_box"><label class="chk"><input type="checkbox" id="f_secreto"> 🔒 Item secreto (só eu vejo)</label><p class="vazio">Fica visível só para você, em qualquer aparelho em que entrar, junto com o link do ingresso, se houver. Você pode marcar ou desmarcar quando quiser: marcar esconde o item das outras pessoas, desmarcar mostra a elas.</p></div>
   <div class="acoes">
@@ -196,7 +196,7 @@
   <div class="acoes"><button class="btn" id="dc_salvar">Salvar</button><button class="btn sec" id="dc_cancelar">Cancelar</button><button class="btn perigo" id="dc_excluir">Excluir</button></div>
 </dialog>
 
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 <script type="module" src="firebase.js?v=8"></script>
 </body>
 </html>
