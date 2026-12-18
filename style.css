@@ -238,3 +238,14 @@ body.tela-home .rodape{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.75)}
 }
 
 .ro [data-compra-nome]{pointer-events:none}
+
+/* ---- Conversões da lista de compras (Versão 26) ---- */
+.compra-cotacoes .cfg{margin-top:0}
+.conv{display:block;color:var(--suave);font-size:.78rem;line-height:1.35;margin-top:2px;overflow-wrap:anywhere}
+.hero .conv-hero{color:#fff;opacity:.92}
+.cards .conv{margin-top:3px}
+.compra-precos .conv{white-space:normal}
+@media (max-width:430px){
+  .compra-precos .conv{display:block;margin-right:0}
+  .cards{grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}
+}

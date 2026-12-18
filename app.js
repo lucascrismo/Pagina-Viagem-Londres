@@ -76,7 +76,7 @@ const nomeW = id => (estado.carteiras.find(w => w.id === id) || {}).nome || "—
 const saldoW = (w, comDesp) => (+w.usd||0) + estado.conversoes.filter(v => !v.base && v.carteira === w.id).reduce((x,v) => x+v.usd, 0) - (comDesp ? estado.despesas.filter(d => d.carteira === w.id).reduce((x,d) => x+d.usd, 0) : 0);
 const totA = a => a.v.reduce((x,y) => x+(+y||0), 0);
 function norm(){
-  const g = estado.config = Object.assign({pessoas:2, cotacao:0, ajuste:0}, estado.config || {});
+  const g = estado.config = Object.assign({pessoas:2, cotacao:0, cotacaoLibra:7.3, ajuste:0}, estado.config || {});
   delete g.caixa; delete g.meses;
   if (!Array.isArray(estado.conversoes)) estado.conversoes = [];
   if (!Array.isArray(estado.despesas)) estado.despesas = [];
@@ -201,7 +201,7 @@ function resumo(){
     </div>` : ""}
     ${caixa ? `<div class="card"><h2>Saldo disponível em caixa</h2>
       <div class="cfg">
-        <label>Cotação do dólar hoje (R$)<input type="number" step="any" inputmode="decimal" data-cfg="cotacao" value="${g.cotacao}"></label>
+        <label>Cotação do dólar hoje (R$)<input type="text" inputmode="decimal" autocomplete="off" data-cfg="cotacao" value="${String(g.cotacao).replace(".", ",")}"></label>
       </div>
       <table>
         <tr><td>Total arrecadado (aportes)</td><td>${R(c.ar)}</td></tr>
@@ -735,20 +735,20 @@ function compraTotais(lista){
 }
 function itensSugeridosCompras(){
   const base = [
-    ["Blusa do Harry Potter","p0","Loja Harry Potter (Studio Tour, Plataforma 9¾ ou Oxford Street)","2027-02-09","quero",1,null,null,"Escolher conforme modelo e preço."],
-    ["Camiseta do Harry Potter","p0","Loja Harry Potter (Studio Tour, Plataforma 9¾ ou Oxford Street)","2027-02-09","quero",1,null,null,"Escolher conforme modelo e preço."],
-    ["Camiseta da M&M's","p0","M&M's World, Leicester Square","2027-02-08","quero",1,null,null,""],
-    ["Lego temático de Londres","p0","LEGO Store, Leicester Square","2027-02-08","quero",1,null,null,"Conferir o tamanho para a mala de mão."],
-    ["Ímãs e chaveiros de Londres","casal","Lojas de souvenirs","2027-02-12","quero",1,null,null,"Quantidade a definir durante a viagem."],
-    ["Óculos Meta","p0","Sunglass Hut, Oxford Street","2027-02-08","quero",1,409,null,"Comparar modelo, cor e tipo de lente na loja."],
+    ["Blusa do Harry Potter","p0","Loja Harry Potter (Studio Tour, Plataforma 9¾ ou Oxford Street)","2027-02-09","quero",1,45,55,"Estimativa de planejamento: moletom oficial em torno de £45. Escolher conforme modelo e preço."],
+    ["Camiseta do Harry Potter","p0","Loja Harry Potter (Studio Tour, Plataforma 9¾ ou Oxford Street)","2027-02-09","quero",1,25,30,"Estimativa de planejamento: camiseta oficial em torno de £25. Escolher conforme modelo e preço."],
+    ["Camiseta da M&M's","p0","M&M's World, Leicester Square","2027-02-08","quero",1,21,25,"Estimativa de planejamento: camisetas da loja em torno de £19 a £21."],
+    ["Lego temático de Londres","p0","LEGO Store, Leicester Square","2027-02-08","quero",1,35,40,"Estimativa pelo LEGO Architecture London (21034), £34,99. Conferir o tamanho para a mala de mão; há opções menores mais baratas."],
+    ["Ímãs e chaveiros de Londres","casal","Lojas de souvenirs","2027-02-12","quero",6,4,5,"Estimativa de planejamento: 6 itens a £4 cada. Ajustar a quantidade durante a viagem."],
+    ["Óculos Meta Ray-Ban Gen 3 (sem tela)","p0","Sunglass Hut, Oxford Street","2027-02-08","quero",1,409,null,"Gen 3 sem tela, a partir de £409 no Reino Unido. O modelo com tela é o Meta Ray-Ban Display, outro produto. Comparar armação, cor e tipo de lente na loja."],
     ["Perfume Creed Himalaya","p0","Creed, Mayfair","2027-02-08","quero",1,220,310,"Preço estimado do frasco de 50 ml; máximo corresponde ao de 100 ml. Conferir o limite de líquidos da mala de mão."],
     ["Flat cap de tweed","p0","Loja de chapéus em Londres","2027-02-11","quero",2,35,40,"Provavelmente 2, talvez 3 conforme o preço; um deles é para o tio."],
-    ["Globo de neve pequeno","casal","Loja de souvenirs","2027-02-12","quero",1,null,null,"Só comprar se o volume impresso na caixa for de até 100 ml, por causa da mala de mão."],
-    ["Bule e canequinha da Disney","casal","Disney Store, Oxford Street","2027-02-11","quero",1,null,null,"Provavelmente Madame Samovar e Zip, de A Bela e a Fera, se encontrar."],
-    ["Pijama de inverno","p0","Primark, Oxford Street","2027-02-11","quero",1,null,null,"Procurar um parecido com o trazido dos Estados Unidos."],
-    ["Brinquedo ou lembrancinha da Hamleys","casal","Hamleys, Regent Street","2027-02-11","se-sobrar",1,null,null,"Escolher na loja, conforme o dinheiro restante."],
-    ["Tênis Nike","p0","Nike, Oxford Circus","2027-02-11","se-sobrar",1,null,null,"Só se o preço compensar."],
-    ["Jogo de tabuleiro","casal","Orcs Nest ou Waterstones","2027-02-12","se-sobrar",1,null,null,"Item de oportunidade, conforme o dinheiro restante e o espaço na mala de mão."]
+    ["Globo de neve pequeno","casal","Loja de souvenirs","2027-02-12","quero",1,12,15,"Estimativa de planejamento para modelo pequeno. Só comprar se o volume impresso na caixa for de até 100 ml, por causa da mala de mão."],
+    ["Bule e canequinha da Disney","casal","Disney Store, Oxford Street","2027-02-11","quero",1,60,65,"Estimativa de planejamento: bule Madame Samovar em torno de £41 + caneca Zip em torno de £16 a £19, se encontrar."],
+    ["Pijama de inverno","p0","Primark, Oxford Street","2027-02-11","quero",1,15,15,"Estimativa de planejamento: conjuntos longos/fleece da Primark UK em torno de £13 a £15. Procurar um parecido com o trazido dos Estados Unidos."],
+    ["Brinquedo ou lembrancinha da Hamleys","casal","Hamleys, Regent Street","2027-02-11","se-sobrar",1,15,20,"Estimativa de planejamento para lembrancinha. Escolher na loja, conforme o dinheiro restante."],
+    ["Tênis Nike","p0","Nike, Oxford Circus","2027-02-11","se-sobrar",1,80,100,"Estimativa de planejamento para modelo em promoção. Só se o preço compensar."],
+    ["Jogo de tabuleiro","casal","Orcs Nest ou Waterstones","2027-02-12","se-sobrar",1,30,40,"Estimativa de planejamento para jogo pequeno/médio. Item de oportunidade, conforme o dinheiro restante e o espaço na mala de mão."]
   ];
   return base.map((x, i) => ({id:"sugerido-" + (i + 1), nome:x[0], para:x[1], loja:x[2], dia:x[3], prioridade:x[4], qtd:x[5], estimado:x[6], maximo:x[7], status:"pesquisar", pago:null, link:"", obs:x[8], sugerido:true}));
 }
@@ -763,6 +763,9 @@ function normCompras(){
   } else if (estado.compras.length) estado.comprasSemeadas = true;
   const ids = new Set();
   estado.compras = estado.compras.filter(i => i && typeof i === "object").map((i, idx) => {
+    if (i.id === "sugerido-6" && i.nome === "Óculos Meta" && numeroBR(i.estimado) === 409 && String(i.obs || "") === "Comparar modelo, cor e tipo de lente na loja.") {
+      i = Object.assign({}, i, {nome:"Óculos Meta Ray-Ban Gen 3 (sem tela)", obs:"Gen 3 sem tela, a partir de £409 no Reino Unido. O modelo com tela é o Meta Ray-Ban Display, outro produto. Comparar armação, cor e tipo de lente na loja."});
+    }
     let id = String(i.id || ("compra-" + (idx + 1)));
     while (ids.has(id)) id += "-" + (idx + 1);
     ids.add(id);
@@ -792,6 +795,21 @@ const nomeParaCompra = para => {
   return m ? (estado.config.nomes[+m[1]] || ("Pessoa " + (+m[1] + 1))) : "Não definido";
 };
 const libra = v => v == null ? "—" : M(v, "GBP");
+function cotacoesCompras(){
+  const libraR = numeroBR(estado.config && estado.config.cotacaoLibra);
+  const dolarR = numeroBR(estado.config && estado.config.cotacao);
+  return {
+    libra: libraR != null && Number.isFinite(libraR) && libraR > 0 ? libraR : null,
+    dolar: dolarR != null && Number.isFinite(dolarR) && dolarR > 0 ? dolarR : null
+  };
+}
+function conversaoLibra(valorGBP, classe){
+  const v = numeroBR(valorGBP), c = cotacoesCompras();
+  if (v == null || !Number.isFinite(v) || v < 0 || !c.libra || !c.dolar) return "";
+  const reais = v * c.libra, dolares = reais / c.dolar;
+  if (!Number.isFinite(reais) || !Number.isFinite(dolares)) return "";
+  return `<small class="conv${classe ? " " + classe : ""}">≈ ${U(dolares)} · ≈ ${R(reais)}</small>`;
+}
 function compras(){
   const el = $("compras");
   if (!el) return;
@@ -825,18 +843,29 @@ function compras(){
       </div>
       <div class="compra-precos">
         <b>${principal == null ? "Sem preço" : libra(q * principal)}</b>
+        ${principal == null ? "" : conversaoLibra(q * principal)}
         ${q !== 1 && principal != null ? `<small>${libra(principal)} cada</small>` : ""}
         ${i.status === "comprado" && pago != null && est != null ? `<small>Estimado: ${libra(q * est)}</small>` : ""}
         ${compraValor(i, "maximo") != null ? `<small>Máximo: ${libra(q * compraValor(i, "maximo"))}</small>` : ""}
       </div>
     </div>`;
   };
+  const cot = cotacoesCompras();
+  const avisoCotacao = cot.libra && cot.dolar ? "" : `<p class="vazio" style="margin:0">Informe cotações válidas da libra e do dólar para ver as conversões.</p>`;
   el.innerHTML =
-   `<div class="hero md"><div><small>🛍️ Lista de compras</small><b>${libra(t.projetado)}</b><small>Total projetado em libras</small></div><div class="lado"><small>Restante estimado</small><b>${libra(t.restante)}</b></div></div>
+   `<div class="hero md"><div><small>🛍️ Lista de compras</small><b>${libra(t.projetado)}</b>${conversaoLibra(t.projetado, "conv-hero")}<small>Total projetado em libras</small></div><div class="lado"><small>Restante estimado</small><b>${libra(t.restante)}</b>${conversaoLibra(t.restante, "conv-hero")}</div></div>
+    <div class="card compra-cotacoes">
+      <div class="cfg">
+        <label>Cotação da libra hoje (R$)<input type="text" inputmode="decimal" autocomplete="off" data-cfg="cotacaoLibra" value="${textoNumero(estado.config.cotacaoLibra)}" placeholder="Ex.: 7,30"></label>
+        <label>Cotação do dólar hoje (R$)<input type="text" inputmode="decimal" autocomplete="off" data-cfg="cotacao" value="${textoNumero(estado.config.cotacao)}" placeholder="Ex.: 5,88"></label>
+      </div>
+      <p class="vazio" style="margin:0">Conversões apenas para referência: £ × cotação da libra = R$; depois R$ ÷ cotação do dólar = US$. A cotação do dólar é a mesma do Resumo.</p>
+      ${avisoCotacao}
+    </div>
     <div class="cards">
-      <div class="card"><small>Estimado dos itens ativos</small><b>${libra(t.estimadoAtivos)}</b></div>
-      <div class="card k-ok"><small>Já comprado</small><b>${libra(t.comprado)}</b></div>
-      <div class="card k-pend"><small>Restante estimado</small><b>${libra(t.restante)}</b></div>
+      <div class="card"><small>Estimado dos itens ativos</small><b>${libra(t.estimadoAtivos)}</b>${conversaoLibra(t.estimadoAtivos)}</div>
+      <div class="card k-ok"><small>Já comprado</small><b>${libra(t.comprado)}</b>${conversaoLibra(t.comprado)}</div>
+      <div class="card k-pend"><small>Restante estimado</small><b>${libra(t.restante)}</b>${conversaoLibra(t.restante)}</div>
     </div>
     <div class="card">
       <div class="topo"><h2>Itens</h2><span class="vazio">${lista.length} ${lista.length === 1 ? "item" : "itens"}</span></div>
@@ -1066,7 +1095,9 @@ $("arq").onchange = e => {
 $("lim").onclick = () => { if (confirm("Apagar todos os dados desta viagem?")) { estado = vazio(); norm(); tudo(); } };
 
 document.addEventListener("change", e => {
-  const k = e.target.dataset.cfg, ap = e.target.dataset.ap, v = +e.target.value || 0;
+  const k = e.target.dataset.cfg, ap = e.target.dataset.ap;
+  const bruto = k && ["cotacao", "cotacaoLibra", "ajuste"].includes(k) ? numeroBR(e.target.value) : +e.target.value;
+  const v = bruto != null && Number.isFinite(bruto) ? bruto : 0;
   if (k === "pessoas") definirPessoas(v);
   else if (k) { estado.config[k] = k==="ajuste" ? v : Math.max(v,0); tudo(); }
   else if (e.target.dataset.cp) periodo(e.target.dataset.cp, e.target.value);
@@ -1315,7 +1346,7 @@ document.addEventListener("change", e => {
   let s = null;
   if (d.ap !== undefined || d.cp !== undefined || d.nome !== undefined) s = "aportes";
   else if (d.cw !== undefined) s = "cambio";
-  else if (d.cfg !== undefined) { const c = t.closest("#resumo,#aportes,#gastos,#cambio,#despesas"); s = c ? c.id : "resumo"; }
+  else if (d.cfg !== undefined) { const c = t.closest("#resumo,#aportes,#gastos,#compras,#cambio,#despesas"); s = c ? c.id : "resumo"; }
   if (s && nivelSecao(s) !== "editar") { e.stopPropagation(); redesenhar(); }
 }, true);
 
